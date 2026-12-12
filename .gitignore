@@ -1,0 +1,4 @@
+/target
+perde.log
+*.tmp
+.DS_Store

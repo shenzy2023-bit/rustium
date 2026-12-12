@@ -1,0 +1,15 @@
+[package]
+name = "perde-cli"
+description = "Perde yardımcı komut satırı araçları"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "perde-mem"
+path = "src/main.rs"
+
+[dependencies]
+perde-core.workspace = true
