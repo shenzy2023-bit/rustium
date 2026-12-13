@@ -3,17 +3,22 @@
 Rust ile yazılmış, Chromium motorunu kullanan hafif bir masaüstü tarayıcı.
 Amaç: **Chrome'un açabildiği her siteyi açmak, ama Chrome kadar RAM yememek.**
 
-> Durum: **Faz 0 (iskelet)**. Henüz tarayıcı penceresi yok; çekirdek mantık,
-> sekme yaşam döngüsü, bellek ölçümü ve yol haritası hazır.
+> Durum: **Faz 1 (ilk pencere)**. CEF/Chromium gömüldü, gerçek site açılıyor.
+> Sekmeler, askıya alma ve adblock sırada.
 
 ## Neden
 
-Fedora 44'te ölçüldü (Chrome 159, headless, PSS):
+Fedora 44'te ölçüldü (PSS, aynı sayfa, aynı makine, 13 Aralık 2026):
 
-| Durum | Süreç | RAM |
-|---|---|---|
-| Boş sekme | 14 | 427 MB |
-| Tek Wikipedia sayfası | 14 | 498 MB |
+| Tarayıcı | Sayfa | Süreç | RAM |
+|---|---|---|---|
+| Chrome 159 | `example.org` | 20 | **478,6 MB** |
+| **Perde (CEF 158)** | `example.org` | 12 | **404,3 MB** |
+| Chrome 159 (headless) | boş | 14 | 427 MB |
+| Chrome 159 (headless) | Wikipedia | 14 | 498 MB |
+
+İlk pencere %15 daha az RAM ve %40 daha az süreç. Asıl kazanç sekme askıya
+alma + adblock ile gelecek; bu tablo her fazda güncellenecek.
 
 Rust'un kazandırdığı şey bellek **güvenliği**; RAM tasarrufu mimariden gelir.
 Perde'nin RAM stratejisi üç ayaklı:

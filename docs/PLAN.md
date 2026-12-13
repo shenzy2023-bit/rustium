@@ -51,7 +51,8 @@ bellek mantığı motordan habersiz; CEF bugün, başka motor yarın.
 | Faz | İş | Süre | Token | Çıktı |
 |---|---|---|---|---|
 | **M0** ✅ | Workspace, çekirdek (Engine trait, sekmeler, PSS, ayarlar), testler, plan | 1 gün | ~$0,5 | `cargo test` yeşil, 12 test |
-| **M1** | CEF entegrasyonu: pencere, tek webview, adres çubuğu, gezinme | 3-4 gün | $2-3 | Gerçek site açan pencere |
+| **M0b** ✅ | `perde-store`: SQLite geçmiş/yer imi/oturum katmanı (subagent) | 1 gün | ~$0,5 | 28 test |
+| **M1** ✅ | CEF 158 gömme: pencere, gerçek site, cache/log yolu | 1 gün | ~$1 | example.org açıldı, 404 MB / 12 süreç |
 | **M2** | Sekme yöneticisi UI: sekmeler, kapat/aç, oturum geri yükleme | 3 gün | $2-3 | 10 sekme, oturum kalıcı |
 | **M3** | Askıya alma motoru: boşta/bütçe/eşzamanlılık + RAM ölçer paneli | 3 gün | $2 | Chrome'a karşı ölçüm raporu |
 | **M4** | Adblock (`adblock-rust` + EasyList), izin listesi, site ayarları | 2-3 gün | $1,5-2 | Sayfa başına %20-40 kazanç |

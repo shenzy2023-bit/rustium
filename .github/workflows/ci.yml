@@ -19,4 +19,5 @@ jobs:
       - name: clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: test
-        run: cargo test --workspace
+        # perde-app CEF ikili paketi ister; çekirdek crate'ler her yerde test edilir.
+        run: cargo test --workspace --exclude perde-app
