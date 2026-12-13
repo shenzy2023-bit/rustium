@@ -14,6 +14,12 @@ Fedora 44'te ölçüldü (PSS, aynı sayfa, aynı makine, 13 Aralık 2026):
 |---|---|---|---|
 | Chrome 159 | `example.org` | 20 | **478,6 MB** |
 | **Perde (CEF 158)** | `example.org` | 12 | **404,3 MB** |
+| Chrome 159 | 4 sekme (2×Wikipedia, example, Rust) | 23 | **614,6 MB** |
+| **Perde, 4 sekme canlı** | aynı sayfalar | 13 | 801,6 MB |
+| **Perde, askıya alma sonrası** | aynı sekmeler | **7** | **485,3 MB** |
+
+Askıya alma (boşta kalan sekmenin tarayıcısını kapatma) 4 sekmede
+**%39 RAM ve %70 süreç** kazancı sağlıyor; Chrome'un altına iniyor.
 | Chrome 159 (headless) | boş | 14 | 427 MB |
 | Chrome 159 (headless) | Wikipedia | 14 | 498 MB |
 

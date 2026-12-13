@@ -316,14 +316,15 @@ pub fn run() {
         });
         let ids = ids.unwrap_or_default();
         if ids.len() > 1 {
-            let second = ids[1];
-            gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(3), move || {
-                activate_tab(second)
-            });
+            // Her sekmeyi sırayla gez (tarayıcıları kur), sonra ilkine dön.
+            for (i, id) in ids.iter().enumerate().skip(1) {
+                let id = *id;
+                let at = std::time::Duration::from_secs(2 + (i as u64) * 2);
+                gtk::glib::timeout_add_local_once(at, move || activate_tab(id));
+            }
             let first = ids[0];
-            gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(8), move || {
-                activate_tab(first)
-            });
+            let back_at = std::time::Duration::from_secs(2 + (ids.len() as u64) * 2);
+            gtk::glib::timeout_add_local_once(back_at, move || activate_tab(first));
         }
     }
 
@@ -543,6 +544,8 @@ pub fn ensure_browser(tab_id: u64) {
     let mut client = PerdeClient::new();
     let settings = BrowserSettings {
         background_color: 0xFF20_2124,
+        // OSR'de kare üretimi CPU'ya düşer; 30 fps gezinme için yeterli.
+        windowless_frame_rate: 30,
         ..Default::default()
     };
 
@@ -683,8 +686,8 @@ fn env_u64(key: &str, default: u64) -> u64 {
 
 /// Sekme politikası: boşta kalanları ve eşzamanlı sınırı aşanları askıya al.
 fn apply_policy() {
-    let idle_secs = env_u64("PERDE_IDLE_SECS", 600);
-    let max_live = env_u64("PERDE_MAX_LIVE", 6) as usize;
+    let idle_secs = env_u64("PERDE_IDLE_SECS", 300);
+    let max_live = env_u64("PERDE_MAX_LIVE", 4) as usize;
     let now = std::time::Instant::now();
 
     let (mut live, active_live) = STATE.with(|s| {
@@ -1198,7 +1201,11 @@ wrap_render_handler! {
                 FRAMES.with(|f| {
                     let mut f = f.borrow_mut();
                     let frame = f.entry(tab_id).or_default();
-                    frame.pixels = pixels;
+                    if frame.pixels.len() == pixels.len() {
+                        frame.pixels.copy_from_slice(&pixels);
+                    } else {
+                        frame.pixels = pixels;
+                    }
                     frame.width = width;
                     frame.height = height;
                 });
