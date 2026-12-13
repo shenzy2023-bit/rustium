@@ -382,7 +382,7 @@ pub fn run() {
         start_urls = load_session().into_iter().map(|(url, _)| url).collect();
     }
     if start_urls.is_empty() {
-        start_urls.push("about:blank".to_owned());
+        start_urls.push(newtab_url());
     }
 
     // Sekmeler pencere görünür olduktan sonra kurulur: gizli GtkStack
@@ -547,10 +547,63 @@ fn shutdown() {
 
 // ---------------------------------------------------------------- sekmeler
 
+/// Yeni sekme sayfası (yerel HTML): arama kutusu ve kısayollar.
+const NEWTAB_HTML: &str = r#"<!doctype html>
+<html lang="tr"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yeni sekme</title>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; min-height:100vh; display:flex; flex-direction:column;
+         align-items:center; justify-content:center; gap:28px;
+         background:#202124; color:#e8eaed;
+         font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
+  h1 { font-size:44px; font-weight:600; letter-spacing:-1px; margin:0; }
+  h1 span { color:#8ab4f8; }
+  form { width:min(620px,86vw); }
+  input { width:100%; padding:14px 20px; border-radius:9999px;
+          border:1px solid #5f6368; background:#2a2b2e; color:#e8eaed;
+          font-size:16px; outline:none; }
+  input:focus { border-color:#8ab4f8; box-shadow:0 0 0 3px rgba(138,180,248,.18); }
+  .links { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; }
+  a.card { display:flex; flex-direction:column; align-items:center; gap:8px;
+           width:104px; padding:14px 8px; border-radius:12px;
+           background:#2a2b2e; color:#e8eaed; text-decoration:none; font-size:13px; }
+  a.card:hover { background:#35363a; }
+  .dot { width:34px; height:34px; border-radius:50%; background:#8ab4f8;
+         display:grid; place-items:center; color:#202124; font-weight:700; }
+  .hint { color:#9aa0a6; font-size:12px; }
+</style></head>
+<body>
+  <h1>Per<span>de</span></h1>
+  <form onsubmit="event.preventDefault();var q=this.q.value.trim();if(q)location.href='https://duckduckgo.com/?q='+encodeURIComponent(q);">
+    <input name="q" placeholder="Ara veya adres yaz" autofocus autocomplete="off">
+  </form>
+  <div class="links">
+    <a class="card" href="https://tr.wikipedia.org"><span class="dot">V</span>Vikipedi</a>
+    <a class="card" href="https://github.com"><span class="dot">G</span>GitHub</a>
+    <a class="card" href="https://news.ycombinator.com"><span class="dot">H</span>Hacker News</a>
+    <a class="card" href="https://www.youtube.com"><span class="dot">Y</span>YouTube</a>
+  </div>
+  <div class="hint">Boşta kalan sekmeler otomatik askıya alınır — RAM cömertçe harcanmaz.</div>
+</body></html>"#;
+
+fn newtab_url() -> String {
+    let dir = std::env::var_os("XDG_CACHE_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".cache")
+        })
+        .join("perde");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("newtab.html");
+    let _ = std::fs::write(&path, NEWTAB_HTML);
+    format!("file://{}", path.display())
+}
+
 pub fn new_tab(url: Option<&str>) {
-    let url = url
-        .map(str::to_owned)
-        .unwrap_or_else(|| "about:blank".to_owned());
+    let url = url.map(str::to_owned).unwrap_or_else(newtab_url);
     STATE.with(|s| {
         let mut st = s.borrow_mut();
         let Some(ui) = st.ui.as_mut() else { return };
@@ -1401,6 +1454,35 @@ wrap_load_handler! {
             can_go_back: ::std::os::raw::c_int,
             can_go_forward: ::std::os::raw::c_int,
         ) {
+        }
+
+        fn on_load_end(
+            &self,
+            _browser: Option<&mut Browser>,
+            frame: Option<&mut Frame>,
+            _http_status_code: ::std::os::raw::c_int,
+        ) {
+            let Some(frame) = frame else { return };
+            let url = CefString::from(&frame.url()).to_string();
+            let Some(engine) = adblock_engine() else { return };
+            let selectors = engine.cosmetic_selectors(&url);
+            if selectors.is_empty() {
+                return;
+            }
+            let css = selectors
+                .iter()
+                .map(|s| format!("{s}{{display:none !important}}"))
+                .collect::<Vec<_>>()
+                .join("\n");
+            let css = css.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', " ");
+            let code = format!(
+                "(function(){{var s=document.createElement('style');s.textContent=\"{css}\";document.documentElement.appendChild(s);}})();"
+            );
+            frame.execute_java_script(
+                Some(&CefString::from(code.as_str())),
+                Some(&CefString::from(url.as_str())),
+                0,
+            );
         }
 
         fn on_load_error(

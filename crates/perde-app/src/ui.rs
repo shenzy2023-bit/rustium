@@ -343,7 +343,12 @@ impl Ui {
 
     pub fn sync_toolbar(&mut self) {
         if let Some(tab) = self.active_tab() {
-            let url = tab.url.clone();
+            // Yeni sekme sayfası yerel dosya; adres çubuğunda yol gösterme.
+            let url = if tab.url.contains("/perde/newtab.html") {
+                String::new()
+            } else {
+                tab.url.clone()
+            };
             if self.url_entry.text().as_str() != url {
                 self.url_entry.set_text(&url);
             }
