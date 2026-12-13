@@ -1,0 +1,15 @@
+[package]
+name = "perde-adblock"
+description = "Perde reklam/izleyici engelleme katmanı: adblock-rust motoru, disk önbelleği"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+
+[dependencies]
+adblock.workspace = true
+
+[dev-dependencies]
+# Testler tipli `ResourceType` eşlemesini doğrudan doğrular.
+adblock.workspace = true

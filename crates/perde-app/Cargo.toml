@@ -22,5 +22,7 @@ default = []
 sandbox = ["cef/sandbox"]
 
 [dependencies]
-# M2'de perde-core'un TabManager'ı bağlanacak; şimdilik yalnızca CEF.
 cef = { version = "158.1.1", default-features = false, features = ["resources"] }
+gtk = "0.19"
+gdkx11 = "0.19"
+x11rb = "0.13"

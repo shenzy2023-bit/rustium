@@ -5,9 +5,15 @@ members = [
     "crates/perde-cli",
     "crates/perde-app",
     "crates/perde-store",
+    "crates/perde-adblock",
 ]
 # CEF derlemesi ağır: varsayılan test/build kapsamı çekirdek crate'ler.
-default-members = ["crates/perde-core", "crates/perde-cli", "crates/perde-store"]
+default-members = [
+    "crates/perde-core",
+    "crates/perde-cli",
+    "crates/perde-store",
+    "crates/perde-adblock",
+]
 
 [workspace.package]
 version = "0.0.1"
@@ -20,7 +26,14 @@ repository = "https://github.com/shenzy2023-bit/perde"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 rusqlite = { version = "0.37", features = ["bundled"] }
+# `single-thread` bilinçli olarak kapalı: adblock `Engine`'in Send + Sync
+# olması CEF'in ağ iş parçacıklarından çağrılabilmesi için gerekli.
+adblock = { version = "0.13", default-features = false, features = [
+    "embedded-domain-resolver",
+    "full-regex-handling",
+] }
 perde-core = { path = "crates/perde-core" }
+perde-adblock = { path = "crates/perde-adblock" }
 
 [profile.release]
 lto = "thin"

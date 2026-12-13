@@ -1,18 +1,26 @@
-//! Perde tarayıcı — CEF (Chromium) tabanlı kabuk.
+//! Perde — Chromium (CEF) tabanlı, Rust ile yazılmış tarayıcı.
 //!
-//! Faz 1: tek pencere, tek tarayıcı, adres çubuğu olmadan URL ile açılış.
-//! Sekmeler ve arayüz sonraki fazlarda.
+//! Kabuk GTK3 ile çizilir (Chrome'a benzeyen sekme çubuğu + adres çubuğu),
+//! sayfa içeriği CEF'in X11 çocuk penceresidir.
 
 mod app;
+mod ui;
 
-fn main() -> Result<(), &'static str> {
-    let _library = app::load_cef();
+fn main() {
+    // CEF, Linux'ta gömülü çocuk pencere için X11 kullanmak zorunda. Oturum
+    // Wayland olsa bile XWayland üzerinden çalışırız; switch'i CEF yalnızca
+    // komut satırından okuduğu için kendimizi bir kez yeniden başlatırız.
+    let has_switch = std::env::args().any(|a| a == "--ozone-platform=x11");
+    if !has_switch && std::env::var_os("PERDE_REEXEC").is_none() {
+        if let Ok(exe) = std::env::current_exe() {
+            let status = std::process::Command::new(exe)
+                .args(std::env::args().skip(1))
+                .arg("--ozone-platform=x11")
+                .env("PERDE_REEXEC", "1")
+                .status();
+            std::process::exit(status.ok().and_then(|s| s.code()).unwrap_or(1));
+        }
+    }
 
-    let args = cef::args::Args::new();
-    let Some(cmd_line) = args.as_cmd_line() else {
-        return Err("komut satırı okunamadı");
-    };
-
-    app::run_main(args.as_main_args(), &cmd_line, std::ptr::null_mut());
-    Ok(())
+    app::run();
 }

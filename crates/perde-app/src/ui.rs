@@ -1,0 +1,330 @@
+//! Chrome'a benzeyen kabuk: sekme şeridi, araç çubuğu, içerik alanı.
+//!
+//! Bu modül yalnızca GTK bilir; CEF çağrıları `app` içinde yapılır.
+
+use std::time::Instant;
+
+use gtk::prelude::*;
+
+use crate::app;
+
+pub const WINDOW_TITLE: &str = "Perde";
+
+pub struct Ui {
+    pub window: gtk::Window,
+    pub tab_strip: gtk::Box,
+    pub stack: gtk::Stack,
+    pub url_entry: gtk::Entry,
+    pub back: gtk::Button,
+    pub forward: gtk::Button,
+    pub reload: gtk::Button,
+    pub tabs: Vec<TabView>,
+    pub active: Option<u64>,
+    pub next_id: u64,
+}
+
+pub struct TabView {
+    pub id: u64,
+    pub url: String,
+    pub title: String,
+    pub area: gtk::EventBox,
+    pub tab_box: gtk::EventBox,
+    pub label: gtk::Label,
+    pub last_active: Instant,
+    pub suspended: bool,
+}
+
+pub fn install_css() {
+    let css = r#"
+    window, window.background { background-color: #202124; color: #e8eaed; }
+
+    headerbar {
+        background-color: #202124;
+        border: none;
+        box-shadow: none;
+        min-height: 0;
+        padding: 0;
+    }
+
+    .chrome-tabs { background-color: #202124; padding: 6px 6px 0 6px; }
+    .chrome-tab {
+        background-color: transparent;
+        border-radius: 8px 8px 0 0;
+        padding: 0 6px 0 12px;
+        margin-right: 2px;
+        min-height: 30px;
+    }
+    .chrome-tab label { color: #9aa0a6; }
+    .chrome-tab:hover { background-color: #2a2b2e; }
+    .chrome-tab:hover label { color: #e8eaed; }
+    .chrome-tab.active { background-color: #35363a; }
+    .chrome-tab.active label { color: #e8eaed; }
+    .chrome-tab .tab-close {
+        background: transparent; border: none; box-shadow: none;
+        color: #9aa0a6; padding: 2px; min-width: 20px; min-height: 20px;
+        border-radius: 9999px;
+    }
+    .chrome-tab .tab-close:hover { background-color: #4a4d51; color: #e8eaed; }
+
+    .chrome-newtab {
+        background: transparent; border: none; box-shadow: none;
+        color: #e8eaed; border-radius: 9999px; min-width: 28px; min-height: 28px;
+        margin: 2px 0 2px 4px;
+    }
+    .chrome-newtab:hover { background-color: #3c4043; }
+
+    .chrome-toolbar { background-color: #35363a; padding: 7px 8px; }
+    .chrome-toolbar button {
+        background: transparent; border: none; color: #e8eaed;
+        border-radius: 9999px; padding: 6px; min-width: 28px; min-height: 28px;
+        box-shadow: none;
+    }
+    .chrome-toolbar button:hover { background-color: #4a4d51; }
+    .chrome-toolbar button:disabled { color: #5f6368; }
+
+    entry.chrome-url {
+        background-color: #202124;
+        color: #e8eaed;
+        border: 1px solid #5f6368;
+        border-radius: 9999px;
+        padding: 5px 14px;
+        min-height: 24px;
+        caret-color: #8ab4f8;
+    }
+    entry.chrome-url:focus { border-color: #8ab4f8; }
+
+    .chrome-view { background-color: #202124; }
+    "#;
+    let provider = gtk::CssProvider::new();
+    if let Err(e) = provider.load_from_data(css.as_bytes()) {
+        eprintln!("CSS yüklenemedi: {e}");
+    }
+    if let Some(screen) = gtk::gdk::Screen::default() {
+        gtk::StyleContext::add_provider_for_screen(
+            &screen,
+            &provider,
+            gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+        );
+    }
+}
+
+fn icon_button(icon: &str, tooltip: &str) -> gtk::Button {
+    let button = gtk::Button::new();
+    let image = gtk::Image::from_icon_name(Some(icon), gtk::IconSize::Button);
+    button.set_image(Some(&image));
+    button.set_tooltip_text(Some(tooltip));
+    button.set_relief(gtk::ReliefStyle::None);
+    button
+}
+
+impl Ui {
+    pub fn new() -> Self {
+        let window = gtk::Window::new(gtk::WindowType::Toplevel);
+        window.set_title(WINDOW_TITLE);
+        window.set_default_size(1280, 860);
+
+        // --- sekme şeridi (pencere başlığı çubuğunun içinde) ---------------
+        let tab_strip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        tab_strip.style_context().add_class("chrome-tabs");
+
+        let new_tab = icon_button("list-add-symbolic", "Yeni sekme (Ctrl+T)");
+        new_tab.style_context().add_class("chrome-newtab");
+        tab_strip.pack_end(&new_tab, false, false, 0);
+
+        let header = gtk::HeaderBar::new();
+        header.set_show_close_button(true);
+        header.set_custom_title(Some(&tab_strip));
+        window.set_titlebar(Some(&header));
+
+        // --- araç çubuğu ---------------------------------------------------
+        let toolbar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        toolbar.style_context().add_class("chrome-toolbar");
+
+        let back = icon_button("go-previous-symbolic", "Geri");
+        let forward = icon_button("go-next-symbolic", "İleri");
+        let reload = icon_button("view-refresh-symbolic", "Yenile");
+
+        let url_entry = gtk::Entry::new();
+        url_entry.style_context().add_class("chrome-url");
+        url_entry.set_placeholder_text(Some("Ara veya adres yaz"));
+        url_entry.set_hexpand(true);
+
+        let menu = icon_button("open-menu-symbolic", "Menü");
+
+        toolbar.pack_start(&back, false, false, 0);
+        toolbar.pack_start(&forward, false, false, 0);
+        toolbar.pack_start(&reload, false, false, 0);
+        toolbar.pack_start(&url_entry, true, true, 8);
+        toolbar.pack_end(&menu, false, false, 0);
+
+        // --- içerik --------------------------------------------------------
+        let stack = gtk::Stack::new();
+        stack.set_transition_type(gtk::StackTransitionType::None);
+        stack.style_context().add_class("chrome-view");
+        stack.set_hexpand(true);
+        stack.set_vexpand(true);
+
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.pack_start(&toolbar, false, false, 0);
+        content.pack_start(&stack, true, true, 0);
+        window.add(&content);
+
+        let ui = Self {
+            window,
+            tab_strip,
+            stack,
+            url_entry,
+            back,
+            forward,
+            reload,
+            tabs: Vec::new(),
+            active: None,
+            next_id: 1,
+        };
+
+        let w = ui.window.clone();
+        ui.window
+            .connect_destroy(move |_| app::on_window_destroy(&w));
+        new_tab.connect_clicked(|_| app::new_tab(None));
+
+        ui
+    }
+
+    pub fn add_tab(&mut self, url: &str) -> u64 {
+        let id = self.next_id;
+        self.next_id += 1;
+
+        // EventBox kendi X penceresine sahiptir: CEF çocuk penceresi için
+        // sağlam bir ebeveyn gerekir (DrawingArea penceresiz olabilir).
+        let area = gtk::EventBox::new();
+        area.set_visible_window(true);
+        area.set_hexpand(true);
+        area.set_vexpand(true);
+        area.set_can_focus(true);
+        let name = format!("tab-{id}");
+        self.stack.add_named(&area, name.as_str());
+
+        // Sekme: tıklanabilir kutu + başlık + kapat düğmesi.
+        let tab_box = gtk::EventBox::new();
+        tab_box.set_visible_window(true);
+        tab_box.style_context().add_class("chrome-tab");
+
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let label = gtk::Label::new(Some("Yeni sekme"));
+        label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        label.set_width_chars(18);
+        label.set_xalign(0.0);
+
+        let close = gtk::Button::new();
+        close.set_image(Some(&gtk::Image::from_icon_name(
+            Some("window-close-symbolic"),
+            gtk::IconSize::Menu,
+        )));
+        close.set_relief(gtk::ReliefStyle::None);
+        close.style_context().add_class("tab-close");
+        close.set_tooltip_text(Some("Sekmeyi kapat"));
+
+        row.pack_start(&label, true, true, 0);
+        row.pack_end(&close, false, false, 0);
+        tab_box.add(&row);
+        self.tab_strip.pack_start(&tab_box, false, false, 0);
+        self.tab_strip.reorder_child(&tab_box, 0);
+
+        self.tabs.push(TabView {
+            id,
+            url: url.to_owned(),
+            title: String::from("Yeni sekme"),
+            area,
+            tab_box: tab_box.clone(),
+            label,
+            last_active: Instant::now(),
+            suspended: false,
+        });
+
+        let tab_id = id;
+        tab_box.connect_button_press_event(move |_, _| {
+            app::activate_tab(tab_id);
+            gtk::glib::Propagation::Proceed
+        });
+        let close_id = id;
+        close.connect_clicked(move |_| app::close_tab(close_id));
+
+        self.select(id);
+        id
+    }
+
+    pub fn select(&mut self, id: u64) {
+        let Some(index) = self.tabs.iter().position(|t| t.id == id) else {
+            return;
+        };
+        for (i, tab) in self.tabs.iter().enumerate() {
+            if i == index {
+                tab.tab_box.style_context().add_class("active");
+            } else {
+                tab.tab_box.style_context().remove_class("active");
+            }
+        }
+        self.stack.set_visible_child_name(&format!("tab-{id}"));
+        self.active = Some(id);
+        if let Some(tab) = self.tabs.get_mut(index) {
+            tab.last_active = Instant::now();
+        }
+        self.sync_toolbar();
+    }
+
+    pub fn sync_toolbar(&mut self) {
+        if let Some(tab) = self.active_tab() {
+            let url = tab.url.clone();
+            if self.url_entry.text().as_str() != url {
+                self.url_entry.set_text(&url);
+            }
+        }
+    }
+
+    pub fn active_tab(&self) -> Option<&TabView> {
+        let id = self.active?;
+        self.tabs.iter().find(|t| t.id == id)
+    }
+
+    pub fn tab_mut(&mut self, id: u64) -> Option<&mut TabView> {
+        self.tabs.iter_mut().find(|t| t.id == id)
+    }
+
+    pub fn set_title(&mut self, id: u64, title: &str) {
+        if let Some(tab) = self.tab_mut(id) {
+            tab.title = title.to_owned();
+            tab.label.set_text(title);
+            if self.active == Some(id) {
+                self.window.set_title(&format!("{title} — {WINDOW_TITLE}"));
+            }
+        }
+    }
+
+    pub fn set_url(&mut self, id: u64, url: &str) {
+        if let Some(tab) = self.tab_mut(id) {
+            tab.url = url.to_owned();
+        }
+        if self.active == Some(id) {
+            self.sync_toolbar();
+        }
+    }
+
+    pub fn remove_tab(&mut self, id: u64) {
+        let Some(index) = self.tabs.iter().position(|t| t.id == id) else {
+            return;
+        };
+        let tab = self.tabs.remove(index);
+        self.stack.remove(&tab.area);
+        self.tab_strip.remove(&tab.tab_box);
+        if self.active == Some(id) {
+            let next = self.tabs.get(index.saturating_sub(1)).map(|t| t.id);
+            self.active = None;
+            if let Some(next) = next {
+                self.select(next);
+            } else {
+                self.url_entry.set_text("");
+                self.window.set_title(WINDOW_TITLE);
+            }
+        }
+    }
+}
