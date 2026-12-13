@@ -22,6 +22,7 @@ pub struct Ui {
     pub menu_button: gtk::Button,
     /// Sağ yan paneli (geçmiş / yer imleri) açıp kapatan kap.
     pub panel: gtk::Revealer,
+    pub panel_view: Panel,
     pub tabs: Vec<TabView>,
     pub active: Option<u64>,
     pub next_id: u64,
@@ -70,6 +71,49 @@ fn text_button(text: &str, tooltip: &str) -> gtk::Button {
     button.set_tooltip_text(Some(tooltip));
     button.set_relief(gtk::ReliefStyle::None);
     button
+}
+
+/// URL'de alan adını parlak, protokol/yolu sönük gösterir (Chrome omnibox).
+fn style_url(entry: &gtk::Entry, url: &str) {
+    use gtk::pango;
+    let list = pango::AttrList::new();
+    let len = url.len();
+    if len == 0 {
+        entry.set_attributes(&list);
+        return;
+    }
+    let (start, end) = domain_range(url);
+    let bright = pango::AttrColor::new_foreground(0xe8 * 257, 0xea * 257, 0xed * 257);
+    let muted = pango::AttrColor::new_foreground(0x9a * 257, 0xa0 * 257, 0xa6 * 257);
+
+    if start > 0 {
+        let mut attr = muted.clone();
+        attr.set_start_index(0);
+        attr.set_end_index(start as u32);
+        list.insert(attr);
+    }
+    let mut attr = bright;
+    attr.set_start_index(start as u32);
+    attr.set_end_index(end as u32);
+    list.insert(attr);
+    if end < len {
+        let mut attr = muted;
+        attr.set_start_index(end as u32);
+        attr.set_end_index(len as u32);
+        list.insert(attr);
+    }
+    entry.set_attributes(&list);
+}
+
+/// Alan adının URL içindeki bayt aralığı.
+fn domain_range(url: &str) -> (usize, usize) {
+    let start = url.find("://").map(|i| i + 3).unwrap_or(0);
+    let rest = &url[start..];
+    let end = rest
+        .find(['/', '?', '#'])
+        .map(|i| start + i)
+        .unwrap_or(url.len());
+    (start, end)
 }
 
 /// Site adından favicon harfi ve renk sınıfı üretir (Chrome'un harf avatarı).
@@ -347,6 +391,7 @@ impl Ui {
             reload,
             menu_button,
             panel,
+            panel_view: panel_view.clone(),
             tabs: Vec::new(),
             active: None,
             next_id: 1,
@@ -524,6 +569,7 @@ impl Ui {
             };
             if self.url_entry.text().as_str() != url {
                 self.url_entry.set_text(&url);
+                style_url(&self.url_entry, &url);
             }
         }
     }

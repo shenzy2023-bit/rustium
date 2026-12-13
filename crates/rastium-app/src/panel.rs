@@ -159,7 +159,13 @@ impl Panel {
             self.history.show_all();
             return;
         }
+        let mut last_day = String::new();
         for entry in entries {
+            let day = day_label(entry.visited_at);
+            if !day.is_empty() && day != last_day {
+                self.history.add(&group_row(&day));
+                last_day = day;
+            }
             let row = entry_row(&title_or_url(&entry.title, &entry.url), &entry.url);
             open_on_middle_click(&row, &entry.url);
             let url = entry.url;
@@ -270,6 +276,45 @@ fn clear(list: &gtk::ListBox) {
 }
 
 /// Boş durum satırı (seçilemez, tıklanamaz).
+/// Ziyaret gününe göre grup başlığı ("Bugün", "Dün", "12.03.2026").
+fn day_label(secs: i64) -> String {
+    let Ok(dt) = gtk::glib::DateTime::from_unix_local(secs) else {
+        return String::new();
+    };
+    let Ok(today) = gtk::glib::DateTime::now_local() else {
+        return dt
+            .format("%d.%m.%Y")
+            .map(|s| s.to_string())
+            .unwrap_or_default();
+    };
+    let same_day = |a: &gtk::glib::DateTime, b: &gtk::glib::DateTime| {
+        a.year() == b.year() && a.month() == b.month() && a.day_of_month() == b.day_of_month()
+    };
+    if same_day(&dt, &today) {
+        return "Bugün".to_owned();
+    }
+    if let Ok(yesterday) = today.add_days(-1)
+        && same_day(&dt, &yesterday)
+    {
+        return "Dün".to_owned();
+    }
+    dt.format("%d.%m.%Y")
+        .map(|s| s.to_string())
+        .unwrap_or_default()
+}
+
+/// Geçmiş listesinde gün ayırıcı başlık satırı.
+fn group_row(text: &str) -> gtk::ListBoxRow {
+    let row = gtk::ListBoxRow::new();
+    row.set_activatable(false);
+    row.set_selectable(false);
+    let label = gtk::Label::new(Some(text));
+    label.set_xalign(0.0);
+    label.style_context().add_class("panel-group");
+    row.add(&label);
+    row
+}
+
 fn placeholder_row(text: &str) -> gtk::ListBoxRow {
     let row = gtk::ListBoxRow::new();
     row.set_activatable(false);

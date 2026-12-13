@@ -396,6 +396,12 @@ pub fn run() {
     if let Some(entry) = STATE.with(|s| s.borrow().ui.as_ref().map(|u| u.url_entry.clone())) {
         entry.grab_focus();
     }
+    // Test/görsel doğrulama: paneli açık başlat.
+    match std::env::var("RASTIUM_OPEN_PANEL").as_deref() {
+        Ok("history") => open_panel(crate::panel::PanelPage::History),
+        Ok("bookmarks") => open_panel(crate::panel::PanelPage::Bookmarks),
+        _ => {}
+    }
 
     // Görünür sekmenin tarayıcısını kur.
     let active = STATE.with(|s| s.borrow().ui.as_ref().and_then(|u| u.active));
@@ -570,19 +576,22 @@ const NEWTAB_HTML: &str = r#"<!doctype html>
   input:hover { background:#3c4043; }
   input:focus { border-color:#8ab4f8; background:#303134;
                 box-shadow:0 0 0 2px rgba(138,180,248,.18); }
-  .links { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
-  a.card { display:flex; flex-direction:column; align-items:center; gap:8px;
-           width:96px; padding:12px 6px; border-radius:12px;
-           background:transparent; color:#e8eaed; text-decoration:none;
-           font-size:12px; }
-  a.card:hover { background:#2a2b2e; }
+  .links { display:flex; gap:10px; flex-wrap:wrap; justify-content:center;
+           max-width:640px; }
+  .card { position:relative; display:flex; flex-direction:column; align-items:center;
+          gap:8px; width:96px; padding:12px 6px; border-radius:12px;
+          background:transparent; color:#e8eaed; text-decoration:none;
+          font-size:12px; cursor:pointer; border:none; font-family:inherit; }
+  .card:hover { background:#2a2b2e; }
   .dot { width:32px; height:32px; border-radius:50%;
          display:grid; place-items:center; color:#fff;
          font-weight:700; font-size:14px; }
-  .wikipedia { background:#54595d; }
-  .github { background:#24292f; border:1px solid #444c56; }
-  .hn { background:#ff6600; }
-  .youtube { background:#ff0033; }
+  .remove { position:absolute; top:4px; right:4px; width:18px; height:18px;
+            border-radius:50%; background:#202124; color:#9aa0a6; border:none;
+            font-size:12px; line-height:1; display:none; cursor:pointer; }
+  .card:hover .remove { display:block; }
+  .remove:hover { background:#4a4d51; color:#e8eaed; }
+  .add .dot { background:#303134; color:#9aa0a6; font-weight:400; font-size:20px; }
 </style></head>
 <body>
   <h1>Ras<span>tium</span></h1>
@@ -590,12 +599,71 @@ const NEWTAB_HTML: &str = r#"<!doctype html>
     <span class="glass">⌕</span>
     <input name="q" placeholder="Web'de ara veya adres yaz" autocomplete="off">
   </form>
-  <div class="links">
-    <a class="card" href="https://tr.wikipedia.org"><span class="dot wikipedia">W</span>Vikipedi</a>
-    <a class="card" href="https://github.com"><span class="dot github">G</span>GitHub</a>
-    <a class="card" href="https://news.ycombinator.com"><span class="dot hn">Y</span>Hacker News</a>
-    <a class="card" href="https://www.youtube.com"><span class="dot youtube">▶</span>YouTube</a>
-  </div>
+  <div class="links" id="links"></div>
+<script>
+(function () {
+  var KEY = 'rastium.shortcuts';
+  var DEFAULTS = [
+    { n: 'Vikipedi', u: 'https://tr.wikipedia.org', c: '#54595d', l: 'W' },
+    { n: 'GitHub', u: 'https://github.com', c: '#24292f', l: 'G' },
+    { n: 'Hacker News', u: 'https://news.ycombinator.com', c: '#ff6600', l: 'Y' },
+    { n: 'YouTube', u: 'https://www.youtube.com', c: '#ff0033', l: '▶' }
+  ];
+  function load() {
+    try {
+      var v = JSON.parse(localStorage.getItem(KEY));
+      return Array.isArray(v) && v.length ? v : DEFAULTS;
+    } catch (e) { return DEFAULTS; }
+  }
+  function save(list) { localStorage.setItem(KEY, JSON.stringify(list)); }
+  function host(u) { try { return new URL(u).hostname.replace(/^www\./, ''); } catch (e) { return u; } }
+  function color(u) {
+    var palette = ['#8ab4f8', '#81c995', '#f28b82', '#fdd663', '#c58af9', '#78d9e8'];
+    var h = 0, s = host(u);
+    for (var i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+    return palette[h % palette.length];
+  }
+  function render() {
+    var box = document.getElementById('links');
+    box.textContent = '';
+    load().forEach(function (item, idx) {
+      var a = document.createElement('a');
+      a.className = 'card';
+      a.href = item.u;
+      var dot = document.createElement('span');
+      dot.className = 'dot';
+      dot.style.background = item.c || color(item.u);
+      dot.textContent = item.l || host(item.u).charAt(0).toUpperCase();
+      var name = document.createElement('span');
+      name.textContent = item.n || host(item.u);
+      var x = document.createElement('button');
+      x.className = 'remove';
+      x.textContent = '×';
+      x.title = 'Kısayolu kaldır';
+      x.addEventListener('click', function (ev) {
+        ev.preventDefault(); ev.stopPropagation();
+        var list = load(); list.splice(idx, 1); save(list); render();
+      });
+      a.appendChild(x); a.appendChild(dot); a.appendChild(name);
+      box.appendChild(a);
+    });
+    var add = document.createElement('button');
+    add.className = 'card add';
+    add.innerHTML = '<span class="dot">+</span><span>Kısayol ekle</span>';
+    add.addEventListener('click', function () {
+      var url = prompt('Adres (ör. https://ornek.com)');
+      if (!url) return;
+      if (!/^https?:\/\//i.test(url)) url = 'https://' + url;
+      var name = prompt('Ad (boş bırakılabilir)') || host(url);
+      var list = load();
+      list.push({ n: name, u: url });
+      save(list); render();
+    });
+    box.appendChild(add);
+  }
+  render();
+})();
+</script>
 </body></html>"#;
 
 fn newtab_url() -> String {
@@ -1189,6 +1257,15 @@ pub fn wheel_event(tab_id: u64, x: i32, y: i32, delta_x: i32, delta_y: i32) {
         if let Some(host) = browser.host() {
             let event = MouseEvent { x, y, modifiers: 0 };
             host.send_mouse_wheel_event(Some(&event), delta_x, delta_y);
+        }
+    });
+}
+
+/// Sağ paneli verilen sayfada açar (menü ve test kancası için).
+pub fn open_panel(page: crate::panel::PanelPage) {
+    STATE.with(|s| {
+        if let Some(ui) = s.borrow().ui.as_ref() {
+            ui.panel_view.open(page);
         }
     });
 }
