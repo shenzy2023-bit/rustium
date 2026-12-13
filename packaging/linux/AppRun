@@ -1,0 +1,39 @@
+#!/bin/sh
+# Perde — AppImage giriş noktası (AppRun).
+#
+# appimagetool bu dosyayı AppImage köküne koyar. AppImage runtime'ı çalıştırırken
+# APPDIR'i mount edilen dizine ayarlar; AppRun doğrudan (AppImage dışında)
+# çağrılırsa kendi kökünü çözeriz.
+#
+# Düzen: uygulama ikilileri, libcef.so, *.pak, icudtl.dat, v8_context_snapshot.bin
+# ve locales/ aynı dizinde durur ($APPDIR/usr/lib/perde), çünkü CEF kaynaklarını
+# çalıştırılabilir dosyanın yanında arar.
+#
+# --ozone-platform=x11 --no-zygote --use-alloy-style switch'lerini uygulama
+# kendisi ekler (bkz. crates/perde-app/src/main.rs); burada tekrarlanmaz.
+
+set -eu
+
+if [ -n "${APPDIR:-}" ]; then
+  appdir="$APPDIR"
+else
+  self="$0"
+  resolved="$(readlink -f "$self" 2>/dev/null || true)"
+  if [ -n "$resolved" ]; then
+    self="$resolved"
+  fi
+  appdir="$(cd "$(dirname "$self")" && pwd)"
+fi
+
+perde_dir="$appdir/usr/lib/perde"
+
+if [ ! -x "$perde_dir/perde" ]; then
+  printf 'Perde: %s bulunamadı (bozuk paket?).\n' "$perde_dir/perde" >&2
+  exit 1
+fi
+
+# CEF/libcef.so ve yardımcı .so dosyaları bu dizinden yüklenir.
+export LD_LIBRARY_PATH="$perde_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
+export PERDE_APPDIR="$appdir"
+
+exec "$perde_dir/perde" "$@"

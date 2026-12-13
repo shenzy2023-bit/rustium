@@ -7,6 +7,7 @@ use std::time::Instant;
 use gtk::prelude::*;
 
 use crate::app;
+use crate::panel::{Panel, PanelPage};
 
 pub const WINDOW_TITLE: &str = "Perde";
 
@@ -18,6 +19,9 @@ pub struct Ui {
     pub back: gtk::Button,
     pub forward: gtk::Button,
     pub reload: gtk::Button,
+    pub menu_button: gtk::Button,
+    /// Sağ yan paneli (geçmiş / yer imleri) açıp kapatan kap.
+    pub panel: gtk::Revealer,
     pub tabs: Vec<TabView>,
     pub active: Option<u64>,
     pub next_id: u64,
@@ -94,6 +98,88 @@ pub fn install_css() {
     entry.chrome-url:focus { border-color: #8ab4f8; }
 
     .chrome-view { background-color: #202124; }
+
+    /* --- sağ yan panel (geçmiş / yer imleri) --------------------------- */
+    .perde-panel {
+        background-color: #35363a;
+        border-left: 1px solid #202124;
+        padding: 8px;
+    }
+    .perde-panel stackswitcher button {
+        background: transparent;
+        border: none;
+        box-shadow: none;
+        color: #9aa0a6;
+        padding: 4px 10px;
+        min-height: 24px;
+        border-radius: 8px;
+    }
+    .perde-panel stackswitcher button:checked {
+        background-color: #202124;
+        color: #e8eaed;
+    }
+    .perde-panel stackswitcher button:hover { color: #e8eaed; }
+
+    .panel-close {
+        background: transparent; border: none; box-shadow: none;
+        color: #9aa0a6; border-radius: 9999px;
+        min-width: 26px; min-height: 26px; padding: 2px;
+    }
+    .panel-close:hover { background-color: #4a4d51; color: #e8eaed; }
+
+    .perde-panel entry {
+        background-color: #202124;
+        color: #e8eaed;
+        border: 1px solid #5f6368;
+        border-radius: 8px;
+        padding: 4px 10px;
+        min-height: 24px;
+        caret-color: #8ab4f8;
+    }
+    .perde-panel entry:focus { border-color: #8ab4f8; }
+
+    .panel-list { background: transparent; }
+
+    .panel-row {
+        background-color: transparent;
+        border-radius: 8px;
+        padding: 6px 8px;
+    }
+    .panel-row:hover { background-color: #3c4043; }
+
+    .panel-title { color: #e8eaed; font-weight: bold; }
+    .panel-url { color: #9aa0a6; }
+    .panel-empty { color: #9aa0a6; padding: 12px 6px; }
+
+    .panel-delete {
+        background: transparent; border: none; box-shadow: none;
+        color: #9aa0a6; border-radius: 9999px;
+        min-width: 24px; min-height: 24px; padding: 2px;
+    }
+    .panel-delete:hover { background-color: #4a4d51; color: #f28b82; }
+
+    /* --- sağ üst menü -------------------------------------------------- */
+    .perde-popover {
+        background-color: #35363a;
+        border: 1px solid #202124;
+        border-radius: 8px;
+    }
+    .perde-popover.background { background-color: #35363a; }
+    .perde-popover contents { padding: 6px; }
+
+    .perde-menu button {
+        background: transparent;
+        border: none;
+        box-shadow: none;
+        color: #e8eaed;
+        border-radius: 8px;
+        padding: 6px 10px;
+        min-height: 26px;
+    }
+    .perde-menu button:hover { background-color: #4a4d51; }
+    .perde-menu button:disabled { color: #5f6368; }
+
+    .menu-accel { color: #9aa0a6; }
     "#;
     let provider = gtk::CssProvider::new();
     if let Err(e) = provider.load_from_data(css.as_bytes()) {
@@ -127,6 +213,120 @@ fn icon_button(icon: &str, tooltip: &str) -> gtk::Button {
     button
 }
 
+/// Menü satırı: solda başlık, sağda kısayol ipucu.
+fn menu_item(title: &str, accel: &str) -> gtk::Button {
+    let button = gtk::Button::new();
+    button.set_relief(gtk::ReliefStyle::None);
+    button.set_halign(gtk::Align::Fill);
+
+    let row = gtk::Box::new(gtk::Orientation::Horizontal, 16);
+    let label = gtk::Label::new(Some(title));
+    label.set_xalign(0.0);
+    label.set_hexpand(true);
+    row.pack_start(&label, true, true, 0);
+    if !accel.is_empty() {
+        let hint = gtk::Label::new(Some(accel));
+        hint.style_context().add_class("menu-accel");
+        row.pack_end(&hint, false, false, 0);
+    }
+    button.add(&row);
+    button
+}
+
+/// Sağ üst menüyü ve öğelerini bağlar.
+///
+/// Menü bir `gtk::Popover`dır: `MenuButton` gibi kendi içeriğini yönetmez,
+/// böylece Chrome'daki gibi sağa yaslı, koyu ve köşeleri yuvarlak durur.
+fn wire_menu(menu_button: &gtk::Button, panel: &Panel, window: &gtk::Window) {
+    let popover = gtk::Popover::new(Some(menu_button));
+    popover.set_position(gtk::PositionType::Bottom);
+    popover.set_modal(true);
+    popover.style_context().add_class("perde-popover");
+
+    let menu = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    menu.style_context().add_class("perde-menu");
+
+    let new_tab = menu_item("Yeni sekme", "Ctrl+T");
+    let bookmark = menu_item("Bu sayfayı yer imlerine ekle", "");
+    let history = menu_item("Geçmiş", "");
+    let bookmarks = menu_item("Yer imleri", "");
+    let downloads = menu_item("İndirmeler", "yakında");
+    let about = menu_item("Hakkında", "");
+
+    // İndirmeler henüz yok: pasif, sebebi ipucunda.
+    downloads.set_sensitive(false);
+    downloads.set_tooltip_text(Some("yakında"));
+
+    let separator = || {
+        let line = gtk::Separator::new(gtk::Orientation::Horizontal);
+        line.set_margin_top(4);
+        line.set_margin_bottom(4);
+        line
+    };
+
+    menu.pack_start(&new_tab, false, false, 0);
+    menu.pack_start(&bookmark, false, false, 0);
+    menu.pack_start(&separator(), false, false, 0);
+    menu.pack_start(&history, false, false, 0);
+    menu.pack_start(&bookmarks, false, false, 0);
+    menu.pack_start(&downloads, false, false, 0);
+    menu.pack_start(&separator(), false, false, 0);
+    menu.pack_start(&about, false, false, 0);
+
+    popover.add(&menu);
+    popover.show_all();
+
+    let popover_ref = popover.clone();
+    new_tab.connect_clicked(move |_| {
+        popover_ref.popdown();
+        app::new_tab(None);
+    });
+
+    let popover_ref = popover.clone();
+    let panel_ref = panel.clone();
+    bookmark.connect_clicked(move |_| {
+        if let Some((url, title)) = app::current_page() {
+            app::add_bookmark(&url, &title);
+            panel_ref.refresh();
+        }
+        popover_ref.popdown();
+    });
+
+    let popover_ref = popover.clone();
+    let panel_ref = panel.clone();
+    history.connect_clicked(move |_| {
+        popover_ref.popdown();
+        panel_ref.open(PanelPage::History);
+    });
+
+    let popover_ref = popover.clone();
+    let panel_ref = panel.clone();
+    bookmarks.connect_clicked(move |_| {
+        popover_ref.popdown();
+        panel_ref.open(PanelPage::Bookmarks);
+    });
+
+    let parent = window.clone();
+    about.connect_clicked(move |_| show_about(&parent));
+
+    menu_button.connect_clicked(move |_| popover.popup());
+}
+
+/// Hakkında penceresi.
+fn show_about(parent: &gtk::Window) {
+    let dialog = gtk::AboutDialog::new();
+    dialog.set_program_name("Perde");
+    dialog.set_version(Some("0.0.1"));
+    dialog.set_comments(Some("Chromium (CEF 158) motoru"));
+    dialog.set_license_type(gtk::License::MitX11);
+    dialog.set_authors(&["Perde contributors"]);
+    dialog.set_logo_icon_name(Some("web-browser"));
+    dialog.set_transient_for(Some(parent));
+    dialog.set_modal(true);
+    dialog.set_destroy_with_parent(true);
+    dialog.connect_response(|dialog, _| dialog.close());
+    dialog.present();
+}
 impl Ui {
     pub fn new() -> Self {
         let window = gtk::Window::new(gtk::WindowType::Toplevel);
@@ -159,13 +359,13 @@ impl Ui {
         url_entry.set_placeholder_text(Some("Ara veya adres yaz"));
         url_entry.set_hexpand(true);
 
-        let menu = icon_button("open-menu-symbolic", "Menü");
+        let menu_button = icon_button("open-menu-symbolic", "Menü");
 
         toolbar.pack_start(&back, false, false, 0);
         toolbar.pack_start(&forward, false, false, 0);
         toolbar.pack_start(&reload, false, false, 0);
         toolbar.pack_start(&url_entry, true, true, 8);
-        toolbar.pack_end(&menu, false, false, 0);
+        toolbar.pack_end(&menu_button, false, false, 0);
 
         // --- içerik --------------------------------------------------------
         let stack = gtk::Stack::new();
@@ -174,9 +374,21 @@ impl Ui {
         stack.set_hexpand(true);
         stack.set_vexpand(true);
 
+        // --- sağ yan panel (geçmiş / yer imleri) ---------------------------
+        // Panel içerikle yan yana durur: açılınca görünüm alanı daralır,
+        // kapanınca sıfır genişlik bırakır. CEF tarafında pencere yok,
+        // OSR karesi DrawingArea'ya çizildiği için üstte kalmaz.
+        let panel = gtk::Revealer::new();
+        panel.set_vexpand(true);
+        let panel_view = Panel::new(&panel);
+
+        let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        body.pack_start(&stack, true, true, 0);
+        body.pack_start(&panel, false, false, 0);
+
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.pack_start(&toolbar, false, false, 0);
-        content.pack_start(&stack, true, true, 0);
+        content.pack_start(&body, true, true, 0);
         window.add(&content);
 
         let ui = Self {
@@ -187,10 +399,15 @@ impl Ui {
             back,
             forward,
             reload,
+            menu_button,
+            panel,
             tabs: Vec::new(),
             active: None,
             next_id: 1,
         };
+
+        wire_menu(&ui.menu_button, &panel_view, &ui.window);
+        ui.panel.set_reveal_child(false);
 
         let w = ui.window.clone();
         ui.window

@@ -1,0 +1,23 @@
+# Perde masaüstü girişi.
+#
+# Exec: uygulama URL'leri yalnızca --url=<adres> biçiminde okur
+# (crates/perde-app/src/app.rs); çıplak URL argümanı yok sayılır.
+[Desktop Entry]
+Type=Application
+Version=1.5
+Name=Perde
+GenericName=Web Browser
+GenericName[tr]=Web Tarayıcısı
+Comment=Chromium tabanlı, hafif masaüstü tarayıcı
+Comment[en]=Lightweight desktop browser built on Chromium
+Exec=perde --url=%u
+TryExec=perde
+Icon=perde
+Terminal=false
+Categories=Network;WebBrowser;
+Keywords=browser;web;internet;chromium;
+Keywords[tr]=tarayıcı;web;internet;
+MimeType=text/html;application/xhtml+xml;x-scheme-handler/http;x-scheme-handler/https;
+StartupNotify=true
+StartupWMClass=perde
+SingleMainWindow=true

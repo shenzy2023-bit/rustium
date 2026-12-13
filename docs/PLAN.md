@@ -54,6 +54,13 @@ bellek mantığı motordan habersiz; CEF bugün, başka motor yarın.
 | **M0b** ✅ | `perde-store`: SQLite geçmiş/yer imi/oturum katmanı (subagent) | 1 gün | ~$0,5 | 28 test |
 | **M1** ✅ | CEF 158 gömme: pencere, gerçek site, cache/log yolu | 1 gün | ~$1 | example.org açıldı, 404 MB / 12 süreç |
 | **M2** ✅ | Chrome görünümlü GTK kabuğu + OSR render + sekmeler | 1 gün | ~$2 | Sekmeler, adres çubuğu, sayfa render |
+| **M3** ✅ | Klavye, adblock, oturum, askıya alma | 1 gün | ~$1,5 | 618 MB → 534 MB |
+| **M4** ✅ | Ölçüm + kare optimizasyonu + EasyList betiği | 1 gün | ~$1 | 801 MB → 485 MB (4 sekme) |
+| **M5** ✅ | EasyList otomatik indirme, indirme yöneticisi | 1 gün | ~$1 | 1 MB dosya indirildi |
+| **M6** ✅ | Kare hızı kısıtı, testler, karşılaştırma betiği | 1 gün | ~$0,5 | 683 MB → 492 MB |
+| **M7** ✅ | Yeni sekme sayfası, kozmetik filtreler | 1 gün | ~$0,5 | Görsel doğrulandı |
+| **M8** ✅ | Menü + geçmiş/yer imleri paneli (subagent) | 1 gün | ~$1 | Build/clippy temiz |
+| **M9** ✅ | AppImage/Flatpak/release CI (subagent) | 1 gün | ~$1 | Uçtan uca duman testi |
 | **M2** | Sekme yöneticisi UI: sekmeler, kapat/aç, oturum geri yükleme | 3 gün | $2-3 | 10 sekme, oturum kalıcı |
 | **M3** | Askıya alma motoru: boşta/bütçe/eşzamanlılık + RAM ölçer paneli | 3 gün | $2 | Chrome'a karşı ölçüm raporu |
 | **M4** | Adblock (`adblock-rust` + EasyList), izin listesi, site ayarları | 2-3 gün | $1,5-2 | Sayfa başına %20-40 kazanç |

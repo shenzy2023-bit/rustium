@@ -1,0 +1,142 @@
+name: Release
+
+# Tag push (v*) veya elle tetikleme. Elle tetiklemede sürüm etiketi verilebilir;
+# boş bırakılırsa betik git tag'ine, o da yoksa Cargo.toml sürümüne düşer.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Sürüm etiketi (ör. v0.1.0). Boşsa otomatik bulunur.'
+        required: false
+        default: ''
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+  # Artımlı derleme CEF çıktısıyla birlikte yüzlerce MB yer kaplar.
+  CARGO_INCREMENTAL: '0'
+  # CEF ikili dağıtımının kalıcı önbelleği: cef-dll-sys buraya
+  # <sürüm>/cef_linux_x86_64 açar, aşağıdaki actions/cache bunu saklar.
+  CEF_PATH: ${{ github.workspace }}/.cef-cache
+
+jobs:
+  appimage:
+    name: AppImage (x86_64)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    steps:
+      - name: Depoyu al
+        uses: actions/checkout@v4
+        with:
+          # Sürüm etiketi için tüm tag'ler gerekli (git describe).
+          fetch-depth: 0
+
+      - name: CEF sürümünü Cargo.lock'tan oku
+        id: cef
+        run: |
+          set -eu
+          version="$(grep -A1 '^name = "cef-dll-sys"$' Cargo.lock \
+            | sed -n 's/^version = "\(.*\)"$/\1/p' | head -n 1)"
+          if [ -z "$version" ]; then
+            echo "cef-dll-sys sürümü Cargo.lock'ta bulunamadı" >&2
+            exit 1
+          fi
+          echo "CEF sürümü: $version"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+
+      - name: Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust derleme önbelleği
+        uses: Swatinem/rust-cache@v2
+        with:
+          # CEF çıktısı ayrı önbellekte; target/ yine de büyük.
+          key: appimage-${{ steps.cef.outputs.version }}
+
+      - name: CEF önbelleği (~1.6 GB açılmış dağıtım)
+        uses: actions/cache@v4
+        with:
+          path: ${{ env.CEF_PATH }}
+          key: cef-${{ runner.os }}-${{ runner.arch }}-${{ steps.cef.outputs.version }}-v1
+
+      - name: appimagetool önbelleği
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/perde-tools
+          key: appimagetool-${{ runner.os }}-${{ runner.arch }}-v1
+
+      - name: Sistem bağımlılıkları
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build pkg-config file curl ca-certificates \
+            librsvg2-bin \
+            libgtk-3-dev libnss3-dev libasound2-dev libx11-dev libxcb1-dev \
+            libxkbcommon-dev libgbm-dev libgl1-mesa-dev libdrm-dev \
+            libdbus-1-dev libexpat1-dev
+
+      - name: Derle
+        # --ozone-platform=x11 --no-zygote --use-alloy-style switch'lerini uygulama
+        # kendisi ekler (crates/perde-app/src/main.rs); burada veya AppRun'da
+        # tekrarlanmaz. CEF indirmesi bu adımda yapılır (önbellek boşsa ~300-600 MB).
+        run: cargo build --release --locked -p perde-app
+
+      - name: appimagetool'u hazırla (indir + çıkar)
+        run: packaging/linux/build-appimage.sh --download-only
+
+      - name: AppImage üret
+        env:
+          # Elle tetiklemede boş olabilir; betik sırayla git tag -> Cargo.toml
+          # sürümüne düşer.
+          PERDE_VERSION: ${{ inputs.version }}
+        run: packaging/linux/build-appimage.sh --strip-cef
+
+      - name: Sağlama toplamı
+        run: |
+          set -eu
+          cd dist
+          sha256sum ./*.AppImage > SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Artifact yükle
+        uses: actions/upload-artifact@v4
+        with:
+          name: perde-appimage-x86_64
+          path: |
+            dist/*.AppImage
+            dist/SHA256SUMS
+          if-no-files-found: error
+          # AppImage zaten sıkıştırılmış; yeniden sıkıştırmak zaman kaybı.
+          compression-level: 0
+          retention-days: 14
+
+      - name: Release'e ekle (tag push)
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: |
+            dist/*.AppImage
+            dist/SHA256SUMS
+          generate_release_notes: true
+
+      - name: Özet
+        run: |
+          {
+            echo '## Perde AppImage'
+            echo
+            echo '```'
+            du -h dist/*.AppImage
+            echo '```'
+            echo
+            echo '- CEF: Chromium 158 / CEF 158.0.7 (cef-dll-sys)'
+            echo '- `--ozone-platform=x11 --no-zygote --use-alloy-style` switch lerini uygulama kendisi ekler.'
+            echo '- Paket boyutu CEF/Chromium yüzünden yüzlerce MB; ayrıntı: docs/PACKAGING.md'
+          } >> "$GITHUB_STEP_SUMMARY"

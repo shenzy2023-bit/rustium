@@ -10,8 +10,6 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use cef::*;
 use gtk::prelude::*;
-use x11rb::connection::Connection;
-use x11rb::protocol::xproto::ConnectionExt as _;
 
 use crate::ui::{self, Ui};
 
@@ -22,7 +20,6 @@ struct AppState {
     /// CEF tarayıcı kimliği -> sekme kimliği
     by_browser: HashMap<i32, u64>,
     cef_ready: bool,
-    x11: Option<x11rb::rust_connection::RustConnection>,
     /// Zaman uyumsuz tarayıcı oluşturmayı bekleyen sekme.
     pending: Option<u64>,
     pending_pos: (i32, i32, i32, i32),
@@ -51,7 +48,6 @@ thread_local! {
         browsers: HashMap::new(),
         by_browser: HashMap::new(),
         cef_ready: false,
-        x11: None,
         pending: None,
         pending_pos: (0, 0, 0, 0),
         pending_url: None,
@@ -757,36 +753,21 @@ pub fn ensure_browser(tab_id: u64) {
         alloc.width(),
         alloc.height()
     );
-
-    let area_for_resize = area.clone();
-    area.connect_size_allocate(move |area, alloc| {
-        let Some(toplevel) = area.toplevel() else {
-            return;
-        };
-        let (x, y) = area
-            .translate_coordinates(&toplevel, 0, 0)
-            .unwrap_or((0, 0));
-        with_browser(tab_id, |browser| {
-            if let Some(host) = browser.host() {
-                position_cef_window(host.window_handle(), x, y, alloc.width(), alloc.height());
-                host.was_resized();
-            }
-        });
-    });
 }
 
 pub fn navigate_active(url: &str) {
     let url = normalize_input(url);
     let tab_id = STATE.with(|s| {
         let mut st = s.borrow_mut();
-        let Some(ui) = st.ui.as_mut() else {
-            return None;
-        };
+        let ui = st.ui.as_mut()?;
         let id = ui.active?;
         ui.set_url(id, &url);
         Some(id)
     });
-    let Some(tab_id) = tab_id else { return };
+    let tab_id = match tab_id {
+        Some(id) => id,
+        None => return,
+    };
     ensure_browser(tab_id);
     with_browser(tab_id, |browser| {
         if let Some(frame) = browser.main_frame() {
@@ -795,7 +776,31 @@ pub fn navigate_active(url: &str) {
     });
 }
 
+thread_local! {
+    /// Son kapatılan sekmelerin adresleri (Ctrl+Shift+T ile geri açılır).
+    static CLOSED: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
+}
+
 pub fn close_tab(id: u64) {
+    if let Some(url) = STATE.with(|s| {
+        s.borrow()
+            .ui
+            .as_ref()
+            .and_then(|u| u.tabs.iter().find(|t| t.id == id).map(|t| t.url.clone()))
+    }) && !url.contains("/perde/newtab.html")
+    {
+        CLOSED.with(|c| {
+            let mut c = c.borrow_mut();
+            c.push(url);
+            if c.len() > 25 {
+                c.remove(0);
+            }
+        });
+    }
+    close_tab_inner(id);
+}
+
+fn close_tab_inner(id: u64) {
     with_browser(id, |browser| {
         if let Some(host) = browser.host() {
             host.close_browser(1);
@@ -829,32 +834,6 @@ fn suspend_tab(id: u64) {
             && let Some(tab) = ui.tab_mut(id)
         {
             tab.suspended = true;
-        }
-    });
-}
-
-/// CEF'in X11 çocuk penceresini GTK alanına oturtur.
-fn position_cef_window(handle: u64, x: i32, y: i32, width: i32, height: i32) {
-    if handle == 0 || width <= 0 || height <= 0 {
-        return;
-    }
-    STATE.with(|s| {
-        let mut st = s.borrow_mut();
-        if st.x11.is_none() {
-            if let Ok((conn, _)) = x11rb::connect(None) {
-                st.x11 = Some(conn);
-            }
-        }
-        if let Some(conn) = st.x11.as_ref() {
-            let aux = x11rb::protocol::xproto::ConfigureWindowAux::new()
-                .x(x)
-                .y(y)
-                .width(width as u32)
-                .height(height as u32);
-            let _ = conn.configure_window(handle as u32, &aux);
-            // CEF çocuk penceresi bazen haritalanmadan kalıyor; açıkça göster.
-            let _ = conn.map_window(handle as u32);
-            let _ = conn.flush();
         }
     });
 }
@@ -920,32 +899,93 @@ fn start_tab_timer() {
     });
 }
 
+fn cycle_tab(forward: bool) {
+    let ids = STATE.with(|s| {
+        s.borrow()
+            .ui
+            .as_ref()
+            .map(|u| (u.tabs.iter().map(|t| t.id).collect::<Vec<_>>(), u.active))
+    });
+    let Some((ids, active)) = ids else { return };
+    if ids.len() < 2 {
+        return;
+    }
+    let pos = active
+        .and_then(|a| ids.iter().position(|&x| x == a))
+        .unwrap_or(0);
+    let next = if forward {
+        (pos + 1) % ids.len()
+    } else {
+        (pos + ids.len() - 1) % ids.len()
+    };
+    activate_tab(ids[next]);
+}
+
 fn wire_shortcuts() {
     let Some(window) = STATE.with(|s| s.borrow().ui.as_ref().map(|u| u.window.clone())) else {
         return;
     };
     window.connect_key_press_event(|_, event| {
-        let ctrl = event.state().contains(gtk::gdk::ModifierType::CONTROL_MASK);
+        let state = event.state();
+        let ctrl = state.contains(gtk::gdk::ModifierType::CONTROL_MASK);
+        let shift = state.contains(gtk::gdk::ModifierType::SHIFT_MASK);
+        let alt = state.contains(gtk::gdk::ModifierType::MOD1_MASK);
+        let key = event.keyval().name().and_then(|n| n.chars().next());
+
+        if ctrl && event.keyval() == gtk::gdk::keys::constants::Tab {
+            cycle_tab(!shift);
+            return gtk::glib::Propagation::Stop;
+        }
+        if (ctrl && key == Some('r')) || event.keyval() == gtk::gdk::keys::constants::F5 {
+            with_active_browser(|browser| browser.reload());
+            return gtk::glib::Propagation::Stop;
+        }
+        if alt {
+            match key {
+                Some('l') => {
+                    with_active_browser(|browser| browser.go_back());
+                    return gtk::glib::Propagation::Stop;
+                }
+                Some('r') => {
+                    with_active_browser(|browser| browser.go_forward());
+                    return gtk::glib::Propagation::Stop;
+                }
+                _ => {}
+            }
+        }
         if !ctrl {
             return gtk::glib::Propagation::Proceed;
         }
-        match event.keyval().name().as_deref() {
-            Some("t") => {
+        match key {
+            Some('t') | Some('T') if shift => {
+                let url = CLOSED.with(|c| c.borrow_mut().pop());
+                if let Some(url) = url {
+                    new_tab(Some(&url));
+                }
+                gtk::glib::Propagation::Stop
+            }
+            Some('t') => {
                 new_tab(None);
                 gtk::glib::Propagation::Stop
             }
-            Some("w") => {
+            Some('w') => {
                 let active = STATE.with(|s| s.borrow().ui.as_ref().and_then(|u| u.active));
                 if let Some(id) = active {
                     close_tab(id);
                 }
                 gtk::glib::Propagation::Stop
             }
-            Some("l") => {
+            Some('l') => {
                 let entry = STATE.with(|s| s.borrow().ui.as_ref().map(|u| u.url_entry.clone()));
                 if let Some(entry) = entry {
                     entry.grab_focus();
                     entry.select_region(0, -1);
+                }
+                gtk::glib::Propagation::Stop
+            }
+            Some('d') => {
+                if let Some((url, title)) = current_page() {
+                    let _ = add_bookmark(&url, &title);
                 }
                 gtk::glib::Propagation::Stop
             }
@@ -1005,12 +1045,7 @@ pub fn draw_tab(tab_id: u64, cr: &gtk::cairo::Context) -> gtk::glib::Propagation
 pub fn mouse_event(tab_id: u64, x: i32, y: i32, kind: MouseKind) {
     with_browser(tab_id, |browser| {
         if let Some(host) = browser.host() {
-            let event = MouseEvent {
-                x,
-                y,
-                modifiers: 0,
-                ..Default::default()
-            };
+            let event = MouseEvent { x, y, modifiers: 0 };
             match kind {
                 MouseKind::Move => {
                     host.send_mouse_move_event(Some(&event), 0);
@@ -1139,12 +1174,7 @@ fn vk_for(keyval: gtk::gdk::keys::Key) -> i32 {
 pub fn wheel_event(tab_id: u64, x: i32, y: i32, delta_x: i32, delta_y: i32) {
     with_browser(tab_id, |browser| {
         if let Some(host) = browser.host() {
-            let event = MouseEvent {
-                x,
-                y,
-                modifiers: 0,
-                ..Default::default()
-            };
+            let event = MouseEvent { x, y, modifiers: 0 };
             host.send_mouse_wheel_event(Some(&event), delta_x, delta_y);
         }
     });
@@ -1272,7 +1302,7 @@ wrap_life_span_handler! {
         fn on_after_created(&self, browser: Option<&mut Browser>) {
             let Some(browser) = browser else { return };
             let browser_id = browser.identifier();
-            let (tab_id, pos, url) = STATE.with(|s| {
+            let (tab_id, _pos, url) = STATE.with(|s| {
                 let mut st = s.borrow_mut();
                 let tab = st.pending.take();
                 let pos = st.pending_pos;
@@ -1298,6 +1328,31 @@ wrap_life_span_handler! {
 
         /// 0: kapatmaya izin ver (CEF pencereyi kendisi kapatır).
         /// 1 döndürmek, pencere yok edilirken tarayıcıyı sahipsiz bırakıyordu.
+        fn on_before_popup(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _popup_id: ::std::os::raw::c_int,
+            target_url: Option<&CefString>,
+            _target_frame_name: Option<&CefString>,
+            _target_disposition: WindowOpenDisposition,
+            _user_gesture: ::std::os::raw::c_int,
+            _popup_features: Option<&PopupFeatures>,
+            _window_info: Option<&mut WindowInfo>,
+            _client: Option<&mut Option<Client>>,
+            _settings: Option<&mut BrowserSettings>,
+            _extra_info: Option<&mut Option<DictionaryValue>>,
+            _no_javascript_access: Option<&mut ::std::os::raw::c_int>,
+        ) -> ::std::os::raw::c_int {
+            // Popup yerine yeni sekmede aç; OSR'de ayrı pencere yok.
+            let url = target_url.map(CefString::to_string).unwrap_or_default();
+            if url.starts_with("http") {
+                gtk::glib::idle_add_local_once(move || new_tab(Some(&url)));
+                return 1;
+            }
+            0
+        }
+
         fn do_close(&self, _browser: Option<&mut Browser>) -> i32 {
             0
         }
@@ -1435,7 +1490,7 @@ wrap_resource_request_handler! {
             let url = CefString::from(&request.url()).to_string();
             let source = CefString::from(&request.referrer_url()).to_string();
             let source = (!source.is_empty()).then_some(source.as_str());
-            if adblock_blocks(&url, source.as_deref()) {
+            if adblock_blocks(&url, source) {
                 return ReturnValue::CANCEL;
             }
             ReturnValue::CONTINUE

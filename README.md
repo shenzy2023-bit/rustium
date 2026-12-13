@@ -45,6 +45,35 @@ Motor değiştirilebilir: `CefEngine` (Chromium) ana hedef, `WryEngine` hızlı
 geliştirme için. Ayrıntı: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 Yol haritası: [docs/PLAN.md](docs/PLAN.md).
 
+## Özellikler (v0.1)
+
+- Chrome'a benzeyen sekme şeridi, adres çubuğu, geri/ileri/yenile
+- **Sekme askıya alma**: boşta kalan sekmelerin motoru kapatılır (varsayılan:
+  5 dk boşta, en fazla 4 canlı sekme) — RAM kazancının kaynağı
+- **Reklam/tracker engelleme**: EasyList otomatik indirilir, kozmetik filtreler
+  sayfaya enjekte edilir
+- **Oturum geri yükleme**: kapanıp açılınca sekmeler geri gelir
+- Geçmiş kaydı (SQLite), yer imi API'si, indirme yöneticisi (`~/Downloads`)
+- Yeni sekme sayfası: arama kutusu + kısayollar
+- Menü (⋮): yeni sekme, yer imine ekle, geçmiş, yer imleri, hakkında
+- Sağdan açılan geçmiş/yer imleri paneli, arama, orta tıkla yeni sekmede aç
+- AppImage + Flatpak paketleme ve GitHub release hattı (`packaging/`)
+- `target=_blank` bağlantılar yeni sekmede açılır
+- Arka plan sekmeleri 2 fps çizer (CPU/bellek dalgalanması azalır)
+
+### Kısayollar
+
+| Tuş | İşlev |
+|---|---|
+| `Ctrl+T` | Yeni sekme |
+| `Ctrl+W` | Sekmeyi kapat |
+| `Ctrl+Shift+T` | Son kapatılan sekmeyi aç |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Sekme değiştir |
+| `Ctrl+L` | Adres çubuğuna git |
+| `Ctrl+R` / `F5` | Yenile |
+| `Alt+Sol` / `Alt+Sağ` | Geri / ileri |
+| `Ctrl+D` | Yer imlerine ekle |
+
 ## Hızlı başlangıç
 
 ```sh
