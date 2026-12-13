@@ -225,7 +225,8 @@ impl Ui {
             gtk::glib::Propagation::Proceed
         });
         let press_id = id;
-        area.connect_button_press_event(move |_, ev| {
+        area.connect_button_press_event(move |area, ev| {
+            area.grab_focus();
             let (x, y) = ev.position();
             if let Some(button) = map_button(ev.button()) {
                 app::mouse_event(press_id, x as i32, y as i32, app::MouseKind::Down(button));
@@ -254,8 +255,22 @@ impl Ui {
             gtk::glib::Propagation::Proceed
         });
         area.connect_size_allocate(|_, alloc| app::set_view_size(alloc.width(), alloc.height()));
+        let key_id = id;
+        area.connect_key_press_event(move |area, ev| {
+            area.grab_focus();
+            app::key_event(key_id, ev, true);
+            gtk::glib::Propagation::Proceed
+        });
+        let key_up_id = id;
+        area.connect_key_release_event(move |_, ev| {
+            app::key_event(key_up_id, ev, false);
+            gtk::glib::Propagation::Proceed
+        });
         let name = format!("tab-{id}");
         self.stack.add_named(&area, name.as_str());
+        // Pencere görünürken eklenen widget'lar kendiliğinden gösterilmez;
+        // gösterilmezse GtkStack sayfayı 1x1 yerleştirir.
+        area.show();
 
         // Sekme: tıklanabilir kutu + başlık + kapat düğmesi.
         let tab_box = gtk::EventBox::new();
@@ -280,6 +295,7 @@ impl Ui {
         row.pack_start(&label, true, true, 0);
         row.pack_end(&close, false, false, 0);
         tab_box.add(&row);
+        tab_box.show_all();
         self.tab_strip.pack_start(&tab_box, false, false, 0);
         self.tab_strip.reorder_child(&tab_box, 0);
 

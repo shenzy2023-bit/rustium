@@ -34,6 +34,7 @@ adblock = { version = "0.13", default-features = false, features = [
 ] }
 perde-core = { path = "crates/perde-core" }
 perde-adblock = { path = "crates/perde-adblock" }
+perde-store = { path = "crates/perde-store" }
 
 [profile.release]
 lto = "thin"

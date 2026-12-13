@@ -59,6 +59,118 @@ thread_local! {
     });
 }
 
+/// Kalıcı depo (geçmiş, oturum). Tek bağlantı, kilitli.
+static STORE: std::sync::OnceLock<std::sync::Mutex<perde_store::Store>> =
+    std::sync::OnceLock::new();
+
+fn store() -> Option<&'static std::sync::Mutex<perde_store::Store>> {
+    STORE.get()
+}
+
+fn init_store() {
+    let dir = std::env::var_os("XDG_DATA_HOME")
+        .map(std::path::PathBuf::from)
+        .unwrap_or_else(|| {
+            std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default())
+                .join(".local")
+                .join("share")
+        })
+        .join("perde");
+    let _ = std::fs::create_dir_all(&dir);
+    let path = dir.join("perde.db");
+    match perde_store::Store::open(&path) {
+        Ok(store) => {
+            let _ = STORE.set(std::sync::Mutex::new(store));
+        }
+        Err(e) => eprintln!("depo açılamadı: {e}"),
+    }
+}
+
+/// Açık sekmeleri oturuma yazar.
+fn save_session() {
+    let Some(store) = store() else { return };
+    let tabs = STATE.with(|s| {
+        let st = s.borrow();
+        let Some(ui) = st.ui.as_ref() else {
+            return Vec::new();
+        };
+        ui.tabs
+            .iter()
+            .enumerate()
+            .map(|(i, t)| perde_store::TabState {
+                tab_id: i as i64,
+                url: t.url.clone(),
+                title: t.title.clone(),
+                pinned: false,
+                last_active: i as i64,
+            })
+            .collect::<Vec<_>>()
+    });
+    if tabs.is_empty() {
+        return;
+    }
+    if let Ok(store) = store.lock() {
+        let _ = store.save_session(&tabs);
+    }
+}
+
+/// Önceki oturumdaki sekmeler.
+fn load_session() -> Vec<(String, String)> {
+    let Some(store) = store() else {
+        return Vec::new();
+    };
+    let Ok(store) = store.lock() else {
+        return Vec::new();
+    };
+    match store.load_session() {
+        Ok(tabs) => tabs.into_iter().map(|t| (t.url, t.title)).collect(),
+        Err(_) => Vec::new(),
+    }
+}
+
+/// Ziyareti geçmişe yazar.
+fn record_visit(url: &str, title: &str) {
+    let Some(store) = store() else { return };
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    if let Ok(store) = store.lock() {
+        let _ = store.record_visit(url, title, now);
+    }
+}
+
+/// Reklam filtresi: bir kez yüklenir, tüm iş parçacıklarından okunur.
+static FILTER: std::sync::OnceLock<Option<perde_adblock::FilterEngine>> =
+    std::sync::OnceLock::new();
+
+fn adblock_engine() -> &'static Option<perde_adblock::FilterEngine> {
+    FILTER.get_or_init(|| {
+        if let Ok(Some(engine)) = perde_adblock::load_cached() {
+            return Some(engine);
+        }
+        // Önbellek yoksa küçük bir yerleşik liste: yolun çalıştığını kanıtlar.
+        perde_adblock::FilterEngine::from_filter_lists(&[
+            "||doubleclick.net^\n||googlesyndication.com^\n||google-analytics.com^\n",
+        ])
+        .ok()
+    })
+}
+
+fn adblock_blocks(url: &str, source: Option<&str>) -> bool {
+    let Some(engine) = adblock_engine() else {
+        return false;
+    };
+    if !url.starts_with("http") {
+        return false;
+    }
+    let blocked = engine.should_block(url, source, perde_adblock::ResourceKind::Other);
+    if blocked {
+        eprintln!("[adblock] engellendi: {url}");
+    }
+    blocked
+}
+
 thread_local! {
     /// CEF OSR kareleri: sekme kimliği -> son kare (BGRA).
     static FRAMES: RefCell<HashMap<u64, OsrFrame>> = RefCell::new(HashMap::new());
@@ -151,21 +263,27 @@ pub fn run() {
     STATE.with(|s| s.borrow_mut().ui = Some(ui));
 
     init_cef();
+    init_store();
 
-    let start_urls: Vec<String> = std::env::args()
+    let mut start_urls: Vec<String> = std::env::args()
         .filter_map(|a| a.strip_prefix("--url=").map(str::to_owned))
         .collect();
     if start_urls.is_empty() {
-        new_tab(None);
-    } else {
-        for url in &start_urls {
-            new_tab(Some(url));
-        }
+        start_urls = load_session().into_iter().map(|(url, _)| url).collect();
+    }
+    if start_urls.is_empty() {
+        start_urls.push("about:blank".to_owned());
     }
 
+    // Sekmeler pencere görünür olduktan sonra kurulur: gizli GtkStack
+    // sayfaları 1x1 yerleşim alıyor ve OSR görünümü boş kalıyordu.
     let window = STATE.with(|s| s.borrow().ui.as_ref().map(|u| u.window.clone()));
     if let Some(window) = window {
         window.show_all();
+    }
+    pump_now();
+    for url in &start_urls {
+        new_tab(Some(url));
     }
     pump_now();
 
@@ -189,6 +307,31 @@ pub fn run() {
             ensure_browser(id);
         }
     }
+    if std::env::var("PERDE_CYCLE_TABS").as_deref() == Ok("1") {
+        let ids = STATE.with(|s| {
+            s.borrow()
+                .ui
+                .as_ref()
+                .map(|u| u.tabs.iter().map(|t| t.id).collect::<Vec<_>>())
+        });
+        let ids = ids.unwrap_or_default();
+        if ids.len() > 1 {
+            let second = ids[1];
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(3), move || {
+                activate_tab(second)
+            });
+            let first = ids[0];
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_secs(8), move || {
+                activate_tab(first)
+            });
+        }
+    }
+
+    gtk::glib::timeout_add_local(std::time::Duration::from_secs(15), || {
+        save_session();
+        gtk::glib::ControlFlow::Continue
+    });
+
     start_tab_timer();
     wire_shortcuts();
     pump_now();
@@ -373,6 +516,23 @@ pub fn ensure_browser(tab_id: u64) {
         .translate_coordinates(&toplevel, 0, 0)
         .unwrap_or((0, 0));
 
+    // Gizli sekmenin alanı 1x1 olur; o boyutta tarayıcı kurmak anlamsız.
+    // Sekme görünür olduğunda (select) yeniden denenecek.
+    let is_active = STATE.with(|s| {
+        s.borrow()
+            .ui
+            .as_ref()
+            .is_some_and(|u| u.active == Some(tab_id))
+    });
+    if alloc.width() <= 1 || alloc.height() <= 1 {
+        if is_active {
+            gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(50), move || {
+                ensure_browser(tab_id)
+            });
+        }
+        return;
+    }
+
     // OSR: pencere oluşturulmaz; çizim belleğe yapılır ve GTK üzerine basılır.
     let info = WindowInfo {
         runtime_style: RuntimeStyle::ALLOY,
@@ -555,9 +715,13 @@ fn apply_policy() {
     let total = live.len() + usize::from(active_live);
     let mut remaining = total;
     for (id, last) in live {
-        let idle = now.saturating_duration_since(last).as_secs() >= idle_secs;
+        let idle_secs_ago = now.saturating_duration_since(last).as_secs();
+        let idle = idle_secs_ago >= idle_secs;
         let over_capacity = remaining > max_live;
         if idle || over_capacity {
+            eprintln!(
+                "[askıya] sekme {id}: boşta={idle_secs_ago}s eşik={idle_secs}s kapasite={over_capacity}"
+            );
             suspend_tab(id);
             remaining -= 1;
         }
@@ -608,6 +772,9 @@ fn wire_shortcuts() {
 /// Görünüm boyutu değişti: CEF'e yeni ölçüyü bildir (OSR yeniden çizer).
 pub fn set_view_size(width: i32, height: i32) {
     if width <= 0 || height <= 0 {
+        return;
+    }
+    if width <= 8 || height <= 8 {
         return;
     }
     STATE.with(|s| s.borrow_mut().view = (width, height));
@@ -681,6 +848,109 @@ pub enum MouseKind {
     Up(MouseButtonType),
 }
 
+/// GDK tuş olayını CEF'e çevirir (OSR'de pencere yok).
+pub fn key_event(tab_id: u64, ev: &gtk::gdk::EventKey, down: bool) {
+    let keyval = ev.keyval();
+    let text = keyval.to_unicode();
+    let vk = vk_for(keyval);
+    let mods = modifiers(ev.state());
+
+    let base = KeyEvent {
+        size: std::mem::size_of::<KeyEvent>(),
+        type_: if down {
+            KeyEventType::KEYDOWN
+        } else {
+            KeyEventType::KEYUP
+        },
+        modifiers: mods,
+        windows_key_code: vk,
+        native_key_code: 0,
+        is_system_key: 0,
+        character: 0,
+        unmodified_character: 0,
+        focus_on_editable_field: 0,
+    };
+
+    with_browser(tab_id, |browser| {
+        if let Some(host) = browser.host() {
+            host.send_key_event(Some(&base));
+            if down && let Some(ch) = text.filter(|c| !c.is_control()) {
+                let mut char_event = base.clone();
+                char_event.type_ = KeyEventType::CHAR;
+                char_event.character = ch as u16;
+                char_event.unmodified_character = ch as u16;
+                host.send_key_event(Some(&char_event));
+            }
+        }
+    });
+}
+
+fn modifiers(state: gtk::gdk::ModifierType) -> u32 {
+    let mut out = 0u32;
+    if state.contains(gtk::gdk::ModifierType::SHIFT_MASK) {
+        out |= 1 << 1;
+    }
+    if state.contains(gtk::gdk::ModifierType::CONTROL_MASK) {
+        out |= 1 << 2;
+    }
+    if state.contains(gtk::gdk::ModifierType::MOD1_MASK) {
+        out |= 1 << 3;
+    }
+    out
+}
+
+/// GDK keyval -> Windows sanal tuş kodu (CEF bunu bekler).
+fn vk_for(keyval: gtk::gdk::keys::Key) -> i32 {
+    use gtk::gdk::keys::constants as kv;
+    if keyval == kv::Return || keyval == kv::KP_Enter {
+        return 13;
+    }
+    if keyval == kv::BackSpace {
+        return 8;
+    }
+    if keyval == kv::Tab || keyval == kv::ISO_Left_Tab {
+        return 9;
+    }
+    if keyval == kv::Escape {
+        return 27;
+    }
+    if keyval == kv::space {
+        return 32;
+    }
+    if keyval == kv::Home {
+        return 36;
+    }
+    if keyval == kv::End {
+        return 35;
+    }
+    if keyval == kv::Page_Up {
+        return 33;
+    }
+    if keyval == kv::Page_Down {
+        return 34;
+    }
+    if keyval == kv::Delete {
+        return 46;
+    }
+    if keyval == kv::Left {
+        return 37;
+    }
+    if keyval == kv::Up {
+        return 38;
+    }
+    if keyval == kv::Right {
+        return 39;
+    }
+    if keyval == kv::Down {
+        return 40;
+    }
+    match keyval.to_unicode() {
+        Some(c) if c.is_ascii_alphabetic() => c.to_ascii_uppercase() as i32,
+        Some(c) if c.is_ascii_digit() => c as i32,
+        _ => 0,
+    }
+}
+
 pub fn wheel_event(tab_id: u64, x: i32, y: i32, delta_x: i32, delta_y: i32) {
     with_browser(tab_id, |browser| {
         if let Some(host) = browser.host() {
@@ -696,6 +966,7 @@ pub fn wheel_event(tab_id: u64, x: i32, y: i32, delta_x: i32, delta_y: i32) {
 }
 
 pub fn on_window_destroy(_window: &gtk::Window) {
+    save_session();
     gtk::main_quit();
 }
 
@@ -756,6 +1027,10 @@ wrap_client! {
         fn load_handler(&self) -> Option<LoadHandler> {
             Some(PerdeLoadHandler::new())
         }
+
+        fn request_handler(&self) -> Option<RequestHandler> {
+            Some(PerdeRequestHandler::new())
+        }
     }
 }
 
@@ -810,6 +1085,48 @@ wrap_life_span_handler! {
                     }
                 }
             });
+        }
+    }
+}
+
+wrap_request_handler! {
+    struct PerdeRequestHandler;
+
+    impl RequestHandler {
+        fn resource_request_handler(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            _request: Option<&mut Request>,
+            _is_navigation: ::std::os::raw::c_int,
+            _is_download: ::std::os::raw::c_int,
+            _request_initiator: Option<&CefString>,
+            _disable_default_handling: Option<&mut ::std::os::raw::c_int>,
+        ) -> Option<ResourceRequestHandler> {
+            Some(PerdeResourceHandler::new())
+        }
+    }
+}
+
+wrap_resource_request_handler! {
+    struct PerdeResourceHandler;
+
+    impl ResourceRequestHandler {
+        fn on_before_resource_load(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            request: Option<&mut Request>,
+            _callback: Option<&mut Callback>,
+        ) -> ReturnValue {
+            let Some(request) = request else { return ReturnValue::CONTINUE };
+            let url = CefString::from(&request.url()).to_string();
+            let source = CefString::from(&request.referrer_url()).to_string();
+            let source = (!source.is_empty()).then_some(source.as_str());
+            if adblock_blocks(&url, source.as_deref()) {
+                return ReturnValue::CANCEL;
+            }
+            ReturnValue::CONTINUE
         }
     }
 }
@@ -934,6 +1251,9 @@ wrap_display_handler! {
                     ui.set_url(tab_id, &url);
                 }
             });
+            if url.starts_with("http") {
+                record_visit(&url, "");
+            }
             schedule_pump(0);
         }
     }

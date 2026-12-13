@@ -1230,6 +1230,8 @@ dependencies = [
  "cef",
  "gdkx11",
  "gtk",
+ "perde-adblock",
+ "perde-store",
  "x11rb",
 ]
 
