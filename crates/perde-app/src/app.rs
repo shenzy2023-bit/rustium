@@ -128,6 +128,72 @@ fn load_session() -> Vec<(String, String)> {
     }
 }
 
+// ---------------------------------------------------------------- panel API
+
+/// Son ziyaretler (menü/geçmiş paneli için).
+pub fn history_recent(limit: usize) -> Vec<perde_store::HistoryEntry> {
+    store()
+        .and_then(|s| s.lock().ok())
+        .and_then(|s| s.recent(limit).ok())
+        .unwrap_or_default()
+}
+
+/// Geçmişte arama.
+pub fn history_search(query: &str, limit: usize) -> Vec<perde_store::HistoryEntry> {
+    store()
+        .and_then(|s| s.lock().ok())
+        .and_then(|s| s.search(query, limit).ok())
+        .unwrap_or_default()
+}
+
+/// Yer imleri.
+pub fn bookmarks(folder: Option<&str>) -> Vec<perde_store::Bookmark> {
+    store()
+        .and_then(|s| s.lock().ok())
+        .and_then(|s| s.bookmarks(folder).ok())
+        .unwrap_or_default()
+}
+
+/// Yer imi ekler; başarılıysa true.
+pub fn add_bookmark(url: &str, title: &str) -> bool {
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map(|d| d.as_secs() as i64)
+        .unwrap_or(0);
+    store()
+        .and_then(|s| s.lock().ok())
+        .map(|s| s.add_bookmark(url, title, "", now).is_ok())
+        .unwrap_or(false)
+}
+
+/// Yer imini siler.
+pub fn remove_bookmark(url: &str) -> bool {
+    store()
+        .and_then(|s| s.lock().ok())
+        .map(|s| s.remove_bookmark(url).unwrap_or(false))
+        .unwrap_or(false)
+}
+
+/// Aktif sekmenin adresi ve başlığı.
+pub fn current_page() -> Option<(String, String)> {
+    STATE.with(|s| {
+        let st = s.borrow();
+        let ui = st.ui.as_ref()?;
+        let tab = ui.active_tab()?;
+        Some((tab.url.clone(), tab.title.clone()))
+    })
+}
+
+/// Adresi yeni sekmede açar.
+pub fn open_in_new_tab(url: &str) {
+    new_tab(Some(url));
+}
+
+/// Aktif sekmede adrese gider.
+pub fn navigate_current(url: &str) {
+    navigate_active(url);
+}
+
 /// Ziyareti geçmişe yazar.
 fn record_visit(url: &str, title: &str) {
     let Some(store) = store() else { return };
