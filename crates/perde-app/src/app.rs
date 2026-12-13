@@ -206,21 +206,63 @@ fn record_visit(url: &str, title: &str) {
     }
 }
 
-/// Reklam filtresi: bir kez yüklenir, tüm iş parçacıklarından okunur.
-static FILTER: std::sync::OnceLock<Option<perde_adblock::FilterEngine>> =
-    std::sync::OnceLock::new();
+/// Reklam filtresi: arka planda güncellenebilir, tüm iş parçacıklarından okunur.
+static FILTER: std::sync::OnceLock<
+    std::sync::RwLock<Option<std::sync::Arc<perde_adblock::FilterEngine>>>,
+> = std::sync::OnceLock::new();
 
-fn adblock_engine() -> &'static Option<perde_adblock::FilterEngine> {
+fn filter_slot() -> &'static std::sync::RwLock<Option<std::sync::Arc<perde_adblock::FilterEngine>>> {
     FILTER.get_or_init(|| {
-        if let Ok(Some(engine)) = perde_adblock::load_cached() {
-            return Some(engine);
-        }
-        // Önbellek yoksa küçük bir yerleşik liste: yolun çalıştığını kanıtlar.
-        perde_adblock::FilterEngine::from_filter_lists(&[
-            "||doubleclick.net^\n||googlesyndication.com^\n||google-analytics.com^\n",
-        ])
-        .ok()
+        let initial = perde_adblock::load_cached()
+            .ok()
+            .flatten()
+            .map(std::sync::Arc::new);
+        std::sync::RwLock::new(initial)
     })
+}
+
+fn adblock_engine() -> Option<std::sync::Arc<perde_adblock::FilterEngine>> {
+    filter_slot().read().ok().and_then(|g| g.clone())
+}
+
+/// Önbellekte liste yoksa EasyList'i arka planda indirir (curl varsa).
+fn ensure_filters() {
+    if adblock_engine().is_some() {
+        return;
+    }
+    std::thread::spawn(|| {
+        let dir = perde_adblock::cache_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let out = dir.join("easylist.txt");
+        let ok = std::process::Command::new("curl")
+            .args([
+                "-fsSL",
+                "--max-time",
+                "120",
+                "https://easylist.to/easylist/easylist.txt",
+                "-o",
+            ])
+            .arg(&out)
+            .status()
+            .map(|s| s.success())
+            .unwrap_or(false);
+        if !ok {
+            eprintln!("[adblock] EasyList indirilemedi (curl yok veya ağ kapalı)");
+            return;
+        }
+        match std::fs::read_to_string(&out) {
+            Ok(text) => match perde_adblock::FilterEngine::from_filter_lists(&[&text]) {
+                Ok(engine) => {
+                    if let Ok(mut slot) = filter_slot().write() {
+                        *slot = Some(std::sync::Arc::new(engine));
+                    }
+                    eprintln!("[adblock] EasyList yüklendi");
+                }
+                Err(e) => eprintln!("[adblock] liste ayrıştırılamadı: {e}"),
+            },
+            Err(e) => eprintln!("[adblock] liste okunamadı: {e}"),
+        }
+    });
 }
 
 fn adblock_blocks(url: &str, source: Option<&str>) -> bool {
@@ -330,6 +372,7 @@ pub fn run() {
 
     init_cef();
     init_store();
+    ensure_filters();
 
     let mut start_urls: Vec<String> = std::env::args()
         .filter_map(|a| a.strip_prefix("--url=").map(str::to_owned))
@@ -1100,6 +1143,10 @@ wrap_client! {
         fn request_handler(&self) -> Option<RequestHandler> {
             Some(PerdeRequestHandler::new())
         }
+
+        fn download_handler(&self) -> Option<DownloadHandler> {
+            Some(PerdeDownloadHandler::new())
+        }
     }
 }
 
@@ -1156,6 +1203,83 @@ wrap_life_span_handler! {
             });
         }
     }
+}
+
+wrap_download_handler! {
+    struct PerdeDownloadHandler;
+
+    impl DownloadHandler {
+        fn can_download(
+            &self,
+            _browser: Option<&mut Browser>,
+            _url: Option<&CefString>,
+            _request_method: Option<&CefString>,
+        ) -> ::std::os::raw::c_int {
+            1
+        }
+
+        fn on_before_download(
+            &self,
+            _browser: Option<&mut Browser>,
+            _download_item: Option<&mut DownloadItem>,
+            suggested_name: Option<&CefString>,
+            callback: Option<&mut BeforeDownloadCallback>,
+        ) -> ::std::os::raw::c_int {
+            let name = suggested_name
+                .map(CefString::to_string)
+                .filter(|n| !n.is_empty())
+                .unwrap_or_else(|| "indirilen".to_owned());
+            let dir = download_dir();
+            let _ = std::fs::create_dir_all(&dir);
+            let path = unique_path(&dir, &name);
+            eprintln!("[indirme] {}", path.display());
+            if let Some(callback) = callback {
+                callback.cont(Some(&CefString::from(path.to_string_lossy().as_ref())), 0);
+            }
+            1
+        }
+
+        fn on_download_updated(
+            &self,
+            _browser: Option<&mut Browser>,
+            download_item: Option<&mut DownloadItem>,
+            _callback: Option<&mut DownloadItemCallback>,
+        ) {
+            if let Some(item) = download_item
+                && item.is_complete() == 1
+            {
+                eprintln!("[indirme] tamamlandı");
+            }
+        }
+    }
+}
+
+fn download_dir() -> std::path::PathBuf {
+    if let Some(dir) = std::env::var_os("XDG_DOWNLOAD_DIR") {
+        return std::path::PathBuf::from(dir);
+    }
+    std::path::PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join("Downloads")
+}
+
+fn unique_path(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
+    let candidate = dir.join(name);
+    if !candidate.exists() {
+        return candidate;
+    }
+    let path = std::path::Path::new(name);
+    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("indirilen");
+    let ext = path.extension().and_then(|s| s.to_str());
+    for i in 1..1000 {
+        let file = match ext {
+            Some(ext) => format!("{stem} ({i}).{ext}"),
+            None => format!("{stem} ({i})"),
+        };
+        let candidate = dir.join(file);
+        if !candidate.exists() {
+            return candidate;
+        }
+    }
+    dir.join(name)
 }
 
 wrap_request_handler! {
