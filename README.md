@@ -74,6 +74,14 @@ Yol haritası: [docs/PLAN.md](docs/PLAN.md).
 | `Alt+Sol` / `Alt+Sağ` | Geri / ileri |
 | `Ctrl+D` | Yer imlerine ekle |
 
+## Kurulum (AppImage)
+
+```sh
+chmod +x Perde-0.0.1-x86_64.AppImage
+./Perde-0.0.1-x86_64.AppImage
+```
+FUSE yoksa: `--appimage-extract-and-run`.
+
 ## Hızlı başlangıç
 
 ```sh

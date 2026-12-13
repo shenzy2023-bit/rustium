@@ -1,4 +1,5 @@
 /target
+/dist
 perde.log
 *.tmp
 .DS_Store
