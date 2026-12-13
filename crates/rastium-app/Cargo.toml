@@ -1,0 +1,29 @@
+[package]
+name = "rastium-app"
+description = "Rastium tarayıcı kabuğu (CEF / Chromium)"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+authors.workspace = true
+repository.workspace = true
+publish = false
+
+[[bin]]
+name = "rastium"
+path = "src/main.rs"
+
+[[bin]]
+name = "rastium_helper"
+path = "src/bin/rastium_helper.rs"
+
+[features]
+default = []
+# Linux dağıtımında setuid sandbox helper ile birlikte açılır.
+sandbox = ["cef/sandbox"]
+
+[dependencies]
+cef = { version = "158.1.1", default-features = false, features = ["resources"] }
+gtk = "0.19"
+gdkx11 = "0.19"
+rastium-adblock.workspace = true
+rastium-store.workspace = true

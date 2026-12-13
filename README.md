@@ -1,4 +1,4 @@
-# Perde
+# Rastium
 
 Rust ile yazılmış, Chromium motorunu kullanan hafif bir masaüstü tarayıcı.
 Amaç: **Chrome'un açabildiği her siteyi açmak, ama Chrome kadar RAM yememek.**
@@ -13,10 +13,10 @@ Fedora 44'te ölçüldü (PSS, aynı sayfa, aynı makine, 13 Aralık 2026):
 | Tarayıcı | Sayfa | Süreç | RAM |
 |---|---|---|---|
 | Chrome 159 | `example.org` | 20 | **478,6 MB** |
-| **Perde (CEF 158)** | `example.org` | 12 | **404,3 MB** |
+| **Rastium (CEF 158)** | `example.org` | 12 | **404,3 MB** |
 | Chrome 159 | 4 sekme (2×Wikipedia, example, Rust) | 23 | **614,6 MB** |
-| **Perde, 4 sekme canlı** | aynı sayfalar | 13 | 801,6 MB |
-| **Perde, askıya alma sonrası** | aynı sekmeler | **7** | **485,3 MB** |
+| **Rastium, 4 sekme canlı** | aynı sayfalar | 13 | 801,6 MB |
+| **Rastium, askıya alma sonrası** | aynı sekmeler | **7** | **485,3 MB** |
 
 Askıya alma (boşta kalan sekmenin tarayıcısını kapatma) 4 sekmede
 **%39 RAM ve %70 süreç** kazancı sağlıyor; Chrome'un altına iniyor.
@@ -27,7 +27,7 @@ Askıya alma (boşta kalan sekmenin tarayıcısını kapatma) 4 sekmede
 alma + adblock ile gelecek; bu tablo her fazda güncellenecek.
 
 Rust'un kazandırdığı şey bellek **güvenliği**; RAM tasarrufu mimariden gelir.
-Perde'nin RAM stratejisi üç ayaklı:
+Rastium'nin RAM stratejisi üç ayaklı:
 
 1. **Sekme askıya alma** — pasif sekmelerin webview'ını yok et, geri gelince kur.
 2. **Reklam/tracker engelleme** — sayfa başına %20-40 bellek ve CPU tasarrufu.
@@ -36,9 +36,9 @@ Perde'nin RAM stratejisi üç ayaklı:
 ## Mimari (kısa)
 
 ```
-perde-core   → motor bağımsız çekirdek: Engine trait, sekmeler, bellek, ayarlar
-perde-cli    → perde-mem: bir süreç ağacının gerçek RAM'ini (PSS) ölçer
-perde-app    → (Faz 1) pencere + webview + sekme çubuğu
+rastium-core   → motor bağımsız çekirdek: Engine trait, sekmeler, bellek, ayarlar
+rastium-cli    → rastium-mem: bir süreç ağacının gerçek RAM'ini (PSS) ölçer
+rastium-app    → (Faz 1) pencere + webview + sekme çubuğu
 ```
 
 Motor değiştirilebilir: `CefEngine` (Chromium) ana hedef, `WryEngine` hızlı
@@ -77,8 +77,8 @@ Yol haritası: [docs/PLAN.md](docs/PLAN.md).
 ## Kurulum (AppImage)
 
 ```sh
-chmod +x Perde-0.0.1-x86_64.AppImage
-./Perde-0.0.1-x86_64.AppImage
+chmod +x Rastium-0.0.1-x86_64.AppImage
+./Rastium-0.0.1-x86_64.AppImage
 ```
 FUSE yoksa: `--appimage-extract-and-run`.
 
@@ -86,8 +86,8 @@ FUSE yoksa: `--appimage-extract-and-run`.
 
 ```sh
 cargo test
-cargo run -p perde-cli --bin perde-mem -- --self
-cargo run -p perde-cli --bin perde-mem -- <pid>
+cargo run -p rastium-cli --bin rastium-mem -- --self
+cargo run -p rastium-cli --bin rastium-mem -- <pid>
 ```
 
 Chromium motoru (CEF) ve webview için ek sistem paketleri gerekir; Faz 1'de

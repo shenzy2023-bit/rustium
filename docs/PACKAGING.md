@@ -1,11 +1,11 @@
-# Perde — Linux paketleme
+# Rastium — Linux paketleme
 
-Perde şu an Linux'ta iki biçimde dağıtılır:
+Rastium şu an Linux'ta iki biçimde dağıtılır:
 
 | Biçim | Dosya | Ne zaman |
 |---|---|---|
-| **AppImage** | `dist/Perde-<sürüm>-x86_64.AppImage` | Tek dosya, kurulumsuz çalıştırma, GitHub release |
-| **Flatpak** | `packaging/flatpak/org.perde.Browser.yml` | GNOME 48 çalışma zamanı, Flathub'a uygun iskelet |
+| **AppImage** | `dist/Rastium-<sürüm>-x86_64.AppImage` | Tek dosya, kurulumsuz çalıştırma, GitHub release |
+| **Flatpak** | `packaging/flatpak/org.rastium.Browser.yml` | GNOME 48 çalışma zamanı, Flathub'a uygun iskelet |
 | Release hattı | `.github/workflows/release.yml` | Tag push veya elle tetikleme |
 
 Bu belge sırayla: ön koşullar → derleme → AppImage → Flatpak → release hattı →
@@ -49,10 +49,10 @@ Ek gereksinimler:
 
 ## 2. CEF: neden bu kadar büyük, nereden geliyor
 
-Perde motoru kendisi yazmıyor: **CEF** (Chromium Embedded Framework)
+Rastium motoru kendisi yazmıyor: **CEF** (Chromium Embedded Framework)
 kullanıyor. Bu, paketin boyutunu belirleyen tek etken.
 
-**Sürüm zinciri:** `perde-app` → `cef 158.1.1` → `cef-dll-sys 158.1.1+158.0.7`
+**Sürüm zinciri:** `rastium-app` → `cef 158.1.1` → `cef-dll-sys 158.1.1+158.0.7`
 → CEF **158.0.7** / Chromium **158.0.8127.108** (`linux64`, *minimal* dağıtım).
 
 **İndirmeyi kim yapıyor:** `cef-dll-sys`'in derleme betiği, `download-cef`
@@ -73,7 +73,7 @@ cef_binary_158.0.7+g8900448+chromium-158.0.8127.108_linux64_minimal.tar.bz2
 Bu yüzden hem yerelde hem CI'da kalıcı bir dizin veriyoruz:
 
 ```sh
-export CEF_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/perde-cef"
+export CEF_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/rastium-cef"
 ```
 
 Dizin yapısı (bu depoda ölçülen, minimal dağıtım, 13 Aralık 2026):
@@ -81,7 +81,7 @@ Dizin yapısı (bu depoda ölçülen, minimal dağıtım, 13 Aralık 2026):
 | Dosya / dizin | Boyut | Not |
 |---|---|---|
 | `libcef.so` | **1,4 GB** | Chromium'un tamamı tek paylaşımlı kütüphanede |
-| `locales/` (220 `.pak`) | 51 MB | Arayüz dizeleri; `PERDE_LOCALES` ile budanabilir |
+| `locales/` (220 `.pak`) | 51 MB | Arayüz dizeleri; `RASTIUM_LOCALES` ile budanabilir |
 | `resources.pak` | 26 MB | Chromium kaynakları |
 | `icudtl.dat` | 11 MB | ICU verisi (tarih/sayı/metin) |
 | `libvk_swiftshader.so` | 15 MB | GPU'suz ortamlarda yazılımsal Vulkan |
@@ -100,7 +100,7 @@ AppImage içeriği ~300–500 MB aralığına iner. `--comp zstd` de gzip'e gör
 SwiftShader, Vulkan yükleyici, 220 dil) paket içinde. Kırpma seçenekleri
 sınırlı:
 
-- `locales/` budanabilir: `PERDE_LOCALES="tr,en-US" ./build-appimage.sh` → ~50 MB kazanç.
+- `locales/` budanabilir: `RASTIUM_LOCALES="tr,en-US" ./build-appimage.sh` → ~50 MB kazanç.
 - SwiftShader/Vulkan dosyaları GPU'lu sistemlerde gerekmez ama GPU'suz VM'lerde
   gerekir; bu yüzden varsayılan olarak paketleniyor.
 - `libcef.so` küçültmenin tek yolu strip; kaynak koddan Chromium derlemek bu
@@ -117,8 +117,8 @@ sınırlı:
 ### 3.1 Derleme
 
 ```sh
-export CEF_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/perde-cef"
-cargo build --release --locked -p perde-app
+export CEF_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/rastium-cef"
+cargo build --release --locked -p rastium-app
 ```
 
 İlk derleme CEF'i indirir (dakikalar sürer); sonrakiler önbellekten okur.
@@ -127,51 +127,51 @@ cargo build --release --locked -p perde-app
 
 ```sh
 packaging/linux/build-appimage.sh
-# çıktı: dist/Perde-<sürüm>-x86_64.AppImage
+# çıktı: dist/Rastium-<sürüm>-x86_64.AppImage
 ```
 
-Betik **derleme yapmaz**; `target/release/perde` ve `target/release/perde_helper`
+Betik **derleme yapmaz**; `target/release/rastium` ve `target/release/rastium_helper`
 yoksa ne yapılacağını söyleyip çıkar.
 
 | Seçenek | Ne yapar |
 |---|---|
 | `--download-only` | Yalnızca `appimagetool`'u indirir ve çıkarır, sonra çıkar (CI'da önbellek ısıtma) |
 | `--strip-cef` | `libcef.so` + yardımcı `.so`'ları `strip --strip-unneeded` ile küçültür |
-| `--appdir <dizin>` | AppDir hedefi (varsayılan `target/perde-appimage/Perde.AppDir`) |
+| `--appdir <dizin>` | AppDir hedefi (varsayılan `target/rastium-appimage/Rastium.AppDir`) |
 | `--output <dosya>` | AppImage çıktı yolu |
 | `--help` | Seçenekleri yazar |
 
-Ortam değişkenleri: `CARGO_TARGET_DIR`, `PERDE_DIST_DIR`, `PERDE_VERSION`,
-`PERDE_LOCALES`, `APPIMAGETOOL_URL`.
+Ortam değişkenleri: `CARGO_TARGET_DIR`, `RASTIUM_DIST_DIR`, `RASTIUM_VERSION`,
+`RASTIUM_LOCALES`, `APPIMAGETOOL_URL`.
 
 ### 3.3 AppDir düzeni
 
 ```
-Perde.AppDir/
+Rastium.AppDir/
 ├── AppRun                     # giriş noktası (LD_LIBRARY_PATH burada)
-├── perde.desktop
-├── perde.svg
-├── perde.png                  # rsvg-convert/ImageMagick varsa üretilir
-├── .DirIcon -> perde.png      # dönüştürücü yoksa perde.svg'ye bağlanır
+├── rastium.desktop
+├── rastium.svg
+├── rastium.png                  # rsvg-convert/ImageMagick varsa üretilir
+├── .DirIcon -> rastium.png      # dönüştürücü yoksa rastium.svg'ye bağlanır
 └── usr/
     ├── bin/
-    │   ├── perde -> ../lib/perde/perde
-    │   └── perde_helper -> ../lib/perde/perde_helper
-    ├── lib/perde/
-    │   ├── perde  perde_helper
+    │   ├── rastium -> ../lib/rastium/rastium
+    │   └── rastium_helper -> ../lib/rastium/rastium_helper
+    ├── lib/rastium/
+    │   ├── rastium  rastium_helper
     │   ├── libcef.so  resources.pak  chrome_*_percent.pak
     │   ├── icudtl.dat  v8_context_snapshot.bin
     │   ├── libvk_swiftshader.so  libvulkan.so.1  vk_swiftshader_icd.json
     │   ├── chrome-sandbox
     │   └── locales/*.pak
     └── share/
-        ├── applications/perde.desktop
-        ├── icons/hicolor/scalable/apps/perde.svg
-        ├── icons/hicolor/256x256/apps/perde.png
-        └── licenses/perde/{LICENSE,CREDITS.html,...}
+        ├── applications/rastium.desktop
+        ├── icons/hicolor/scalable/apps/rastium.svg
+        ├── icons/hicolor/256x256/apps/rastium.png
+        └── licenses/rastium/{LICENSE,CREDITS.html,...}
 ```
 
-**İkililer neden `usr/lib/perde` içinde?** CEF, `resources.pak`, `icudtl.dat` ve
+**İkililer neden `usr/lib/rastium` içinde?** CEF, `resources.pak`, `icudtl.dat` ve
 `locales/` dosyalarını çalıştırılabilir dosyanın yanında arar. `usr/bin` altında
 ikili tutup kaynakları başka dizine koymak CEF'in "resource bundle yüklenemedi"
 hatasına yol açar. Bu yüzden gerçek ikililer CEF dosyalarıyla birlikte durur;
@@ -180,17 +180,17 @@ hatasına yol açar. Bu yüzden gerçek ikililer CEF dosyalarıyla birlikte duru
 `AppRun` şunu yapar:
 
 1. `$APPDIR`'i (yoksa kendi kökünü) bulur,
-2. `LD_LIBRARY_PATH="$APPDIR/usr/lib/perde"` atar (mevcut değeri koruyarak),
-3. `exec "$APPDIR/usr/lib/perde/perde" "$@"`.
+2. `LD_LIBRARY_PATH="$APPDIR/usr/lib/rastium"` atar (mevcut değeri koruyarak),
+3. `exec "$APPDIR/usr/lib/rastium/rastium" "$@"`.
 
 `--ozone-platform=x11 --no-zygote --use-alloy-style` switch'lerini **uygulama
-kendisi ekler** (`crates/perde-app/src/main.rs`, kendini yeniden başlatma);
+kendisi ekler** (`crates/rastium-app/src/main.rs`, kendini yeniden başlatma);
 `AppRun` veya `.desktop` içinde tekrarlanmaz.
 
 ### 3.4 appimagetool
 
 Betik sırayla şu adresleri dener, bulduğunu
-`${XDG_CACHE_HOME:-$HOME/.cache}/perde-tools` içine indirir:
+`${XDG_CACHE_HOME:-$HOME/.cache}/rastium-tools` içine indirir:
 
 1. `$APPIMAGETOOL_URL` (verilmişse),
 2. `github.com/AppImage/appimagetool` (continuous),
@@ -202,36 +202,36 @@ kullanır. Böylece `/dev/fuse` bulunmayan CI/konteyner ortamlarında da çalı�
 
 `.DirIcon`: appimagetool SVG'yi "hard to parse" diye **hata** olarak işaretliyor
 (sonraki sürümlerde paketlemeyi reddedecek). Bu yüzden script `rsvg-convert`,
-ImageMagick (`magick`/`convert`) varsa 256x256 `perde.png` üretir ve
+ImageMagick (`magick`/`convert`) varsa 256x256 `rastium.png` üretir ve
 `.DirIcon` olarak onu kullanır. Hiçbiri yoksa SVG'ye düşer ve uyarı bırakır;
 CI imajında `librsvg2-bin` kuruludur.
 
 AppImage `--no-appstream` ile üretilir: henüz AppStream metainfo dosyası yok
-(bkz. §7). Flathub'a çıkmadan önce `org.perde.Browser.metainfo.xml` eklenmeli.
+(bkz. §7). Flathub'a çıkmadan önce `org.rastium.Browser.metainfo.xml` eklenmeli.
 
 appimagetool ilk çalıştırmasında `type2-runtime`'ı (~1 MB) GitHub'dan indirir;
 çevrimdışı derlemede bu indirme başarısız olur, bir kez çevrimiçi çalıştırıp
-`${XDG_CACHE_HOME:-$HOME/.cache}/perde-tools` önbelleğini taşıyın.
+`${XDG_CACHE_HOME:-$HOME/.cache}/rastium-tools` önbelleğini taşıyın.
 
 ### 3.5 Doğrulama
 
 ```sh
-./dist/Perde-0.0.1-x86_64.AppImage            # açılmalı
-sha256sum dist/Perde-0.0.1-x86_64.AppImage    # betik zaten yazar
+./dist/Rastium-0.0.1-x86_64.AppImage            # açılmalı
+sha256sum dist/Rastium-0.0.1-x86_64.AppImage    # betik zaten yazar
 ```
 
 RAM ölçümü için hazır betik:
 
 ```sh
-scripts/bench-ram.sh --label perde --marker perde --wait 20 -- \
-  ./dist/Perde-0.0.1-x86_64.AppImage
+scripts/bench-ram.sh --label rastium --marker rastium --wait 20 -- \
+  ./dist/Rastium-0.0.1-x86_64.AppImage
 ```
 
 ---
 
 ## 4. Flatpak
 
-Manifest: `packaging/flatpak/org.perde.Browser.yml` — `org.gnome.Platform//48`
+Manifest: `packaging/flatpak/org.rastium.Browser.yml` — `org.gnome.Platform//48`
 tabanlı, `--share=network`, `--socket=wayland`, `--socket=x11`, `--device=dri`
 (ayrıca `--socket=pulseaudio`, `--share=ipc`, `--filesystem=xdg-download`).
 
@@ -241,20 +241,20 @@ Kurulum ve derleme:
 flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
 flatpak install --user flathub org.gnome.Platform//48 org.gnome.Sdk//48
 cd packaging/flatpak
-flatpak-builder --user --install --force-clean build-dir org.perde.Browser.yml
-flatpak run org.perde.Browser
+flatpak-builder --user --install --force-clean build-dir org.rastium.Browser.yml
+flatpak run org.rastium.Browser
 ```
 
 Paket üretmek (tek dosya `.flatpak`):
 
 ```sh
-flatpak-builder --force-clean --repo=repo build-dir packaging/flatpak/org.perde.Browser.yml
-flatpak build-bundle repo Perde.flatpak org.perde.Browser
+flatpak-builder --force-clean --repo=repo build-dir packaging/flatpak/org.rastium.Browser.yml
+flatpak build-bundle repo Rastium.flatpak org.rastium.Browser
 ```
 
 Notlar:
 
-- CEF manifest içinde **derleme sırasında indirilir** (`CEF_PATH=/run/build/perde/.cef`),
+- CEF manifest içinde **derleme sırasında indirilir** (`CEF_PATH=/run/build/rastium/.cef`),
   bu yüzden modüle `--share=network` verilir. Arşiv ~300–600 MB.
 - `FLATPAK=1` ortam değişkenini **vermeyin**: `cef-dll-sys` o durumda `/usr/lib`
   içinde hazır bir CEF arar (dağıtım paketi senaryosu). Bizim modelimizde CEF
@@ -267,8 +267,8 @@ Notlar:
   flatpak-cargo-generator.py Cargo.lock -o packaging/flatpak/cargo-sources.json
   ```
 
-- Flatpak kimliği `org.perde.Browser`; masaüstü dosyası ve simge bu adla
-  kurulur (`Icon=org.perde.Browser`).
+- Flatpak kimliği `org.rastium.Browser`; masaüstü dosyası ve simge bu adla
+  kurulur (`Icon=org.rastium.Browser`).
 - Dosya sistemi erişimi varsayılan olarak yalnızca portal üzerinden; indirilen
   dosyalar `xdg-download` ile dışarı alınabilir.
 
@@ -292,18 +292,18 @@ Notlar:
 4. **CEF önbelleği**: `actions/cache` → `.cef-cache`, anahtar
    `cef-<os>-<arch>-<cef-sürüm>-v1`. CEF sürümü değişince anahtar da değişir,
    yani otomatik olarak yeniden indirilir,
-5. `appimagetool` önbelleği (`~/.cache/perde-tools`),
+5. `appimagetool` önbelleği (`~/.cache/rastium-tools`),
 6. Sistem bağımlılıkları (GTK3, NSS, ALSA, X11, GBM, GL, dbus, cmake, ninja),
-7. `cargo build --release --locked -p perde-app`,
+7. `cargo build --release --locked -p rastium-app`,
 8. `packaging/linux/build-appimage.sh --download-only` (araç hazırlığı),
 9. `packaging/linux/build-appimage.sh --strip-cef` (AppImage üretimi),
 10. `dist/SHA256SUMS`,
-11. `actions/upload-artifact` → `perde-appimage-x86_64` (14 gün),
+11. `actions/upload-artifact` → `rastium-appimage-x86_64` (14 gün),
 12. tag push'ta `softprops/action-gh-release` ile release'e ekleme + otomatik
     sürüm notları.
 
 > **Switch notu:** `--ozone-platform=x11 --no-zygote --use-alloy-style`
-> switch'lerini **uygulama kendisi ekler** (`crates/perde-app/src/main.rs`
+> switch'lerini **uygulama kendisi ekler** (`crates/rastium-app/src/main.rs`
 > içinde kendini bu argümanlarla yeniden başlatır). Workflow'da, `AppRun`'da
 > veya `.desktop`'ta bu switch'leri eklemek gereksizdir; eklenirse iki kez
 > geçer ve CEF komut satırı kirlenir.
@@ -315,9 +315,9 @@ derlemesi) 45–90 dakika sürer. `timeout-minutes: 120` bu yüzden geniş.
 
 ## 6. Lisanslar (yayın öncesi zorunlu)
 
-Perde MIT lisanslı ama **paket, Chromium/CEF taşıdığı için BSD-3 metinlerini ve
+Rastium MIT lisanslı ama **paket, Chromium/CEF taşıdığı için BSD-3 metinlerini ve
 üçüncü taraf bildirimlerini de içermek zorundadır.** AppImage scripti bunları
-şuraya koyar: `usr/share/licenses/perde/`.
+şuraya koyar: `usr/share/licenses/rastium/`.
 
 | Dosya | Kaynak | Zorunlu? |
 |---|---|---|
@@ -343,10 +343,10 @@ Ek yasal notlar:
 
 - **Codec/DRM:** H.264/AAC ve Widevine paketle gelmez; DRM'li servisler
   çalışmaz. Ticari lisans olmadan eklenmemeli.
-- **Marka:** "Chromium" ve "Chrome" adları ürün adı olarak kullanılmaz; Perde
+- **Marka:** "Chromium" ve "Chrome" adları ürün adı olarak kullanılmaz; Rastium
   bağımsız bir projedir.
 - **chrome-sandbox:** Uygulama `no_sandbox: 1` ile çalışıyor
-  (`crates/perde-app/src/app.rs`). AppImage squashfs'i salt-okunur olduğu için
+  (`crates/rastium-app/src/app.rs`). AppImage squashfs'i salt-okunur olduğu için
   setuid bit zaten işlevsizdir; dosya yalnızca CEF dağıtımının bütünlüğü için
   kopyalanır. Flatpak'ta CEF sandbox'ı yerine Flatpak'ın kendi sandbox'ı
   kullanılır.
@@ -357,7 +357,7 @@ Ek yasal notlar:
 
 ## 7. Bilinen eksikler / yapılacaklar
 
-- **AppStream metainfo yok:** `packaging/linux/org.perde.Browser.metainfo.xml`
+- **AppStream metainfo yok:** `packaging/linux/org.rastium.Browser.metainfo.xml`
   eklenince `build-appimage.sh` içindeki `--no-appstream` kaldırılmalı; Flathub
   bunu zorunlu tutar.
 - **aarch64:** Betik mimariyi algılar (`uname -m`) ve `aarch64` için de
@@ -378,12 +378,12 @@ Ek yasal notlar:
 
 | Belirti | Neden / çözüm |
 |---|---|
-| `CEF dağıtımı bulunamadı: ...build/cef-dll-sys` | Release derlemesi yapılmamış ya da `CEF_PATH` her derlemede değişiyor. `CEF_PATH` sabit bir dizine verilip `cargo build --release -p perde-app` tekrarlanmalı. |
-| `derleme çıktısı yok: target/release/perde` | Önce `cargo build --release -p perde-app` (bkz. §3.1). |
-| `appimagetool indirilemedi` | Ağ/proxy ya da GitHub rate limit. `APPIMAGETOOL_URL=...` ile ayna verin veya dosyayı `${XDG_CACHE_HOME:-$HOME/.cache}/perde-tools` içine elle koyun. |
-| AppImage açılmıyor, "fuse" hatası | Sistemde `fuse2`/`libfuse.so.2` yok (Ubuntu 22.04+). Betik aracı zaten çıkarıp çalıştırır; uygulamayı da `APPIMAGE_EXTRACT_AND_RUN=1 ./dist/Perde-*.AppImage` ile deneyin. |
-| Uygulama açılıyor ama sayfa siyah | X11/XWayland yok ya da GPU süreci çöktü. `PERDE_*` günlükleri `${XDG_CACHE_HOME:-$HOME/.cache}/perde/cef.log` altında; ayrıca `--no-sandbox` zaten açık, `--disable-gpu` ile deneyin. |
+| `CEF dağıtımı bulunamadı: ...build/cef-dll-sys` | Release derlemesi yapılmamış ya da `CEF_PATH` her derlemede değişiyor. `CEF_PATH` sabit bir dizine verilip `cargo build --release -p rastium-app` tekrarlanmalı. |
+| `derleme çıktısı yok: target/release/rastium` | Önce `cargo build --release -p rastium-app` (bkz. §3.1). |
+| `appimagetool indirilemedi` | Ağ/proxy ya da GitHub rate limit. `APPIMAGETOOL_URL=...` ile ayna verin veya dosyayı `${XDG_CACHE_HOME:-$HOME/.cache}/rastium-tools` içine elle koyun. |
+| AppImage açılmıyor, "fuse" hatası | Sistemde `fuse2`/`libfuse.so.2` yok (Ubuntu 22.04+). Betik aracı zaten çıkarıp çalıştırır; uygulamayı da `APPIMAGE_EXTRACT_AND_RUN=1 ./dist/Rastium-*.AppImage` ile deneyin. |
+| Uygulama açılıyor ama sayfa siyah | X11/XWayland yok ya da GPU süreci çöktü. `RASTIUM_*` günlükleri `${XDG_CACHE_HOME:-$HOME/.cache}/rastium/cef.log` altında; ayrıca `--no-sandbox` zaten açık, `--disable-gpu` ile deneyin. |
 | `GTK başlatılamadı` | `libgtk-3-0` kurulu değil veya `DISPLAY`/`WAYLAND_DISPLAY` boş. |
 | Flatpak derlemesi CEF indirirken takılıyor | Modüle `--share=network` verilmemiş ya da CEF CDN erişilemiyor (§4). |
 | Flatpak derlemesi `/usr/lib` içinde CEF arıyor | `FLATPAK=1` sızmış; kaldırın (§4). |
-| Disk doldu | Açılmış CEF ~1,6 GB, AppDir kopyası ~1,6 GB, AppImage ~0,3–0,5 GB. `target/perde-appimage` ve `dist/` temizlenebilir. |
+| Disk doldu | Açılmış CEF ~1,6 GB, AppDir kopyası ~1,6 GB, AppImage ~0,3–0,5 GB. `target/rastium-appimage` ve `dist/` temizlenebilir. |

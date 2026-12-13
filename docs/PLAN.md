@@ -1,4 +1,4 @@
-# Perde — Yol Haritası
+# Rastium — Yol Haritası
 
 > Sürüm: 0.0.1 (Faz 0) · Tarih: 12 Aralık 2026
 
@@ -43,7 +43,7 @@ motorda açmak zorunlu; kazanç şu üçünden gelir:
    güncelleyici, ön yükleme, telemetri yok.
 
 ### ADR-003 — Motor değiştirilebilir
-`Engine` trait'i (bkz. `crates/perde-core/src/engine.rs`) tek yüzey. Sekme ve
+`Engine` trait'i (bkz. `crates/rastium-core/src/engine.rs`) tek yüzey. Sekme ve
 bellek mantığı motordan habersiz; CEF bugün, başka motor yarın.
 
 ## 4. Fazlar
@@ -51,7 +51,7 @@ bellek mantığı motordan habersiz; CEF bugün, başka motor yarın.
 | Faz | İş | Süre | Token | Çıktı |
 |---|---|---|---|---|
 | **M0** ✅ | Workspace, çekirdek (Engine trait, sekmeler, PSS, ayarlar), testler, plan | 1 gün | ~$0,5 | `cargo test` yeşil, 12 test |
-| **M0b** ✅ | `perde-store`: SQLite geçmiş/yer imi/oturum katmanı (subagent) | 1 gün | ~$0,5 | 28 test |
+| **M0b** ✅ | `rastium-store`: SQLite geçmiş/yer imi/oturum katmanı (subagent) | 1 gün | ~$0,5 | 28 test |
 | **M1** ✅ | CEF 158 gömme: pencere, gerçek site, cache/log yolu | 1 gün | ~$1 | example.org açıldı, 404 MB / 12 süreç |
 | **M2** ✅ | Chrome görünümlü GTK kabuğu + OSR render + sekmeler | 1 gün | ~$2 | Sekmeler, adres çubuğu, sayfa render |
 | **M3** ✅ | Klavye, adblock, oturum, askıya alma | 1 gün | ~$1,5 | 618 MB → 534 MB |
@@ -72,7 +72,7 @@ Bütçe $20; kalan ~$6 hata ayıklama payı.
 
 ## 5. Ölçülebilir hedefler
 
-| Metrik | Chrome (ölçüm) | Perde hedefi |
+| Metrik | Chrome (ölçüm) | Rastium hedefi |
 |---|---|---|
 | Boş pencere (tek süreç ağacı) | 427 MB | **≤ 320 MB** |
 | Tek sayfa (Wikipedia) | 498 MB | **≤ 400 MB** |
@@ -80,7 +80,7 @@ Bütçe $20; kalan ~$6 hata ayıklama payı.
 | 8 saat çökme | — | **0** |
 | Soğuk açılış | ~1,5 s | ≤ 2 s |
 
-Ölçüm yöntemi: `perde-mem <pid>` (PSS, süreç ağacı toplamı) — Chrome ve Perde
+Ölçüm yöntemi: `rastium-mem <pid>` (PSS, süreç ağacı toplamı) — Chrome ve Rastium
 için aynı araç. Ölçüm betiği M3'te `scripts/bench-ram.sh` olarak eklenecek.
 
 ## 6. Teknik riskler
@@ -98,9 +98,9 @@ için aynı araç. Ölçüm betiği M3'te `scripts/bench-ram.sh` olarak eklenece
 
 - CEF/Chromium: BSD-3 ve üçüncü taraf lisansları; dağıtımda `LICENSES` ve
   bildirimler zorunlu.
-- H.264/AAC ve Widevine: Perde ile gelmez. Netflix/Exxen gibi servisler
+- H.264/AAC ve Widevine: Rastium ile gelmez. Netflix/Exxen gibi servisler
   çalışmaz; bunun için ticari lisans gerekir.
-- Marka: "Chromium" ve "Chrome" adları kullanılmaz; Perde bağımsız projedir.
+- Marka: "Chromium" ve "Chrome" adları kullanılmaz; Rastium bağımsız projedir.
 
 ## 8. Gereksinimler (Faz 1)
 

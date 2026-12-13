@@ -70,7 +70,7 @@ jobs:
       - name: appimagetool önbelleği
         uses: actions/cache@v4
         with:
-          path: ~/.cache/perde-tools
+          path: ~/.cache/rastium-tools
           key: appimagetool-${{ runner.os }}-${{ runner.arch }}-v1
 
       - name: Sistem bağımlılıkları
@@ -85,9 +85,9 @@ jobs:
 
       - name: Derle
         # --ozone-platform=x11 --no-zygote --use-alloy-style switch'lerini uygulama
-        # kendisi ekler (crates/perde-app/src/main.rs); burada veya AppRun'da
+        # kendisi ekler (crates/rastium-app/src/main.rs); burada veya AppRun'da
         # tekrarlanmaz. CEF indirmesi bu adımda yapılır (önbellek boşsa ~300-600 MB).
-        run: cargo build --release --locked -p perde-app
+        run: cargo build --release --locked -p rastium-app
 
       - name: appimagetool'u hazırla (indir + çıkar)
         run: packaging/linux/build-appimage.sh --download-only
@@ -96,7 +96,7 @@ jobs:
         env:
           # Elle tetiklemede boş olabilir; betik sırayla git tag -> Cargo.toml
           # sürümüne düşer.
-          PERDE_VERSION: ${{ inputs.version }}
+          RASTIUM_VERSION: ${{ inputs.version }}
         run: packaging/linux/build-appimage.sh --strip-cef
 
       - name: Sağlama toplamı
@@ -109,7 +109,7 @@ jobs:
       - name: Artifact yükle
         uses: actions/upload-artifact@v4
         with:
-          name: perde-appimage-x86_64
+          name: rastium-appimage-x86_64
           path: |
             dist/*.AppImage
             dist/SHA256SUMS
@@ -130,7 +130,7 @@ jobs:
       - name: Özet
         run: |
           {
-            echo '## Perde AppImage'
+            echo '## Rastium AppImage'
             echo
             echo '```'
             du -h dist/*.AppImage

@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# EasyList'i indirip Perde'nin filtre önbelleğine yazar.
-# Perde açılışta bu dosyayı bulursa tam listeyi kullanır.
+# EasyList'i indirip Rastium'nin filtre önbelleğine yazar.
+# Rastium açılışta bu dosyayı bulursa tam listeyi kullanır.
 set -euo pipefail
 
-dir="${XDG_CACHE_HOME:-$HOME/.cache}/perde/filters"
+dir="${XDG_CACHE_HOME:-$HOME/.cache}/rastium/filters"
 mkdir -p "$dir"
 
 url="https://easylist.to/easylist/easylist.txt"

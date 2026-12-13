@@ -1207,46 +1207,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
-name = "perde-adblock"
-version = "0.0.1"
-dependencies = [
- "adblock",
-]
-
-[[package]]
-name = "perde-app"
-version = "0.0.1"
-dependencies = [
- "cef",
- "gdkx11",
- "gtk",
- "perde-adblock",
- "perde-store",
-]
-
-[[package]]
-name = "perde-cli"
-version = "0.0.1"
-dependencies = [
- "perde-core",
-]
-
-[[package]]
-name = "perde-core"
-version = "0.0.1"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "perde-store"
-version = "0.0.1"
-dependencies = [
- "rusqlite",
-]
-
-[[package]]
 name = "pin-project-lite"
 version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1326,6 +1286,46 @@ name = "r-efi"
 version = "7.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "985ede7b27e96936c369ba18787c9178af0ef38d130792fc88e936242a7071c4"
+
+[[package]]
+name = "rastium-adblock"
+version = "0.0.1"
+dependencies = [
+ "adblock",
+]
+
+[[package]]
+name = "rastium-app"
+version = "0.0.1"
+dependencies = [
+ "cef",
+ "gdkx11",
+ "gtk",
+ "rastium-adblock",
+ "rastium-store",
+]
+
+[[package]]
+name = "rastium-cli"
+version = "0.0.1"
+dependencies = [
+ "rastium-core",
+]
+
+[[package]]
+name = "rastium-core"
+version = "0.0.1"
+dependencies = [
+ "serde",
+ "serde_json",
+]
+
+[[package]]
+name = "rastium-store"
+version = "0.0.1"
+dependencies = [
+ "rusqlite",
+]
 
 [[package]]
 name = "regex"

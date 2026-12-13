@@ -1,16 +1,16 @@
-# Perde — Mimari
+# Rastium — Mimari
 
 ## 1. Crate grafiği
 
 ```
-perde-core          (lib, motor bağımsız, %100 test edilebilir)
+rastium-core          (lib, motor bağımsız, %100 test edilebilir)
 ├── engine.rs       Engine trait + yetenekler + hata
 ├── tab.rs          Tab, TabManager, SuspendPolicy, askıya alma kararı
 ├── memory.rs       /proc PSS ölçümü, süreç ağacı
 └── config.rs       Settings (JSON)
 
-perde-cli           (bin: perde-mem) — RAM ölçüm aracı
-perde-app           (Faz 1) — pencere, CEF, sekme çubuğu, IPC
+rastium-cli           (bin: rastium-mem) — RAM ölçüm aracı
+rastium-app           (Faz 1) — pencere, CEF, sekme çubuğu, IPC
 ```
 
 Bağımlılık yönü tek: `app → core`. Çekirdek hiçbir pencereleme kütüphanesi
@@ -54,12 +54,12 @@ open ──► Loading ──► Live ──(idle | capacity | budget)──► 
   bölünerek sayılır; toplam gerçek fiziksel kullanım).
 - Süreç ağacı `/proc/*/stat` üzerinden ebeveyn bağlarıyla kurulur.
 - Windows (M6): `GetProcessMemoryInfo` + `Private Working Set`.
-- `perde-mem` aynı aracı Chrome'a karşı da çalıştırır: karşılaştırma tarafsız olur.
+- `rastium-mem` aynı aracı Chrome'a karşı da çalıştırır: karşılaştırma tarafsız olur.
 
 ## 5. CEF entegrasyonu (Faz 1/2)
 
 - Crate: `cef` **158.1.1+158.0.7** (Chromium 158 tabanlı).
-- İki süreç: `perde-app` (tarayıcı) + `perde-cef-helper` (renderer/GPU/utility).
+- İki süreç: `rastium-app` (tarayıcı) + `rastium-cef-helper` (renderer/GPU/utility).
   Helper, CEF'in alt süreç mekanizması için ayrı yürütülebilir dosya olmak zorunda.
 - Linux sandbox: `chrome-sandbox` setuid veya user namespace. Paketlemede
   setuid helper; geliştirmede `--no-sandbox` (yalnızca geliştirme).

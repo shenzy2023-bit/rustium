@@ -5,14 +5,14 @@
 export CARGO_BUILD_JOBS=2
 export RUSTFLAGS="-C link-arg=-fuse-ld=mold"
 export PKG_CONFIG_PATH=/tmp/opencode/deps/usr/lib64/pkgconfig:/tmp/opencode/deps/usr/share/pkgconfig
-cargo build --release -p perde-app
+cargo build --release -p rastium-app
 ```
-Beklenen çıktı: `target/release/perde` ve `target/release/perde_helper`.
+Beklenen çıktı: `target/release/rastium` ve `target/release/rastium_helper`.
 
 ## 2. Duman testi (zorunlu)
 ```sh
 export LD_LIBRARY_PATH=$(find target/release -name libcef.so -printf '%h\n' | head -1)
-./target/release/perde --url=https://example.org
+./target/release/rastium --url=https://example.org
 ```
 Kontrol:
 - [ ] Sayfa render ediliyor (siyah ekran değil)
@@ -27,10 +27,10 @@ Kontrol:
 
 ## 3. Paketleme
 ```sh
-packaging/linux/build-appimage.sh            # dist/Perde-<sürüm>-x86_64.AppImage
+packaging/linux/build-appimage.sh            # dist/Rastium-<sürüm>-x86_64.AppImage
 ```
 - [ ] AppImage çalıştırıldı, sayfa açıldı
-- [ ] `--appimage-extract` ile `usr/lib/perde` içinde libcef.so + resources var
+- [ ] `--appimage-extract` ile `usr/lib/rastium` içinde libcef.so + resources var
 - [ ] `LICENSES/` (CEF BSD + MIT) pakette
 
 ## 4. Bilinen sınırlar (README'ye yazılmalı)
@@ -41,6 +41,6 @@ packaging/linux/build-appimage.sh            # dist/Perde-<sürüm>-x86_64.AppIm
 - İlk açılışta EasyList indirilir (ağ gerekir)
 
 ## 5. Sürüm notu taslağı
-> Perde 0.1 — Chromium (CEF 158) motoru üzerinde Rust/GTK kabuk.
+> Rastium 0.1 — Chromium (CEF 158) motoru üzerinde Rust/GTK kabuk.
 > Sekmeler, oturum geri yükleme, reklam engelleme, sekme askıya alma.
 > Linux AppImage. Deneysel; hassas işler için kullanmayın.

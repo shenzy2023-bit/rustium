@@ -1,26 +1,26 @@
 [workspace]
 resolver = "3"
 members = [
-    "crates/perde-core",
-    "crates/perde-cli",
-    "crates/perde-app",
-    "crates/perde-store",
-    "crates/perde-adblock",
+    "crates/rastium-core",
+    "crates/rastium-cli",
+    "crates/rastium-app",
+    "crates/rastium-store",
+    "crates/rastium-adblock",
 ]
 # CEF derlemesi ağır: varsayılan test/build kapsamı çekirdek crate'ler.
 default-members = [
-    "crates/perde-core",
-    "crates/perde-cli",
-    "crates/perde-store",
-    "crates/perde-adblock",
+    "crates/rastium-core",
+    "crates/rastium-cli",
+    "crates/rastium-store",
+    "crates/rastium-adblock",
 ]
 
 [workspace.package]
 version = "0.0.1"
 edition = "2024"
 license = "MIT"
-authors = ["Perde contributors"]
-repository = "https://github.com/shenzy2023-bit/perde"
+authors = ["Rastium contributors"]
+repository = "https://github.com/shenzy2023-bit/rastium"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }
@@ -32,9 +32,9 @@ adblock = { version = "0.13", default-features = false, features = [
     "embedded-domain-resolver",
     "full-regex-handling",
 ] }
-perde-core = { path = "crates/perde-core" }
-perde-adblock = { path = "crates/perde-adblock" }
-perde-store = { path = "crates/perde-store" }
+rastium-core = { path = "crates/rastium-core" }
+rastium-adblock = { path = "crates/rastium-adblock" }
+rastium-store = { path = "crates/rastium-store" }
 
 [profile.release]
 lto = "thin"

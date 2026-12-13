@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Perde RAM ölçüm betiği.
+# Rastium RAM ölçüm betiği.
 #
 # Bir tarayıcıyı başlatır, süreç ağacını PSS (paylaşılan sayfalar bölünmüş
 # gerçek fiziksel bellek) ile ölçer, sonra kapatır. Aynı betik hem Chrome hem
-# Perde için çalıştığı için karşılaştırma tarafsızdır.
+# Rastium için çalıştığı için karşılaştırma tarafsızdır.
 #
 # Kullanım:
 #   scripts/bench-ram.sh --label chrome --marker m1 --wait 20 -- \

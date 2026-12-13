@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Rastium simgesi: düz renkli "P", 256x256. Dışa bağımlılık yok. -->
+<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256" role="img" aria-label="Rastium">
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="#1F2430"/>
+  <rect x="8" y="8" width="240" height="240" rx="52" fill="none" stroke="#2C3444" stroke-width="4"/>
+  <path d="M72 56h32v144H72z" fill="#F08A3C"/>
+  <path d="M104 56h42a40 40 0 0 1 0 80h-42z" fill="#F08A3C"/>
+  <path d="M104 80h34a16 16 0 0 1 0 32h-34z" fill="#1F2430"/>
+</svg>
