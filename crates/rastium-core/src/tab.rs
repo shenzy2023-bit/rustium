@@ -24,6 +24,8 @@ pub struct Tab {
     pub title: String,
     pub state: TabState,
     pub pinned: bool,
+    /// Kullanıcı bu sekmeyi askıya alınmaktan korudu (ör. müzik çalan sekme).
+    pub protected: bool,
     pub created: Instant,
     pub last_active: Instant,
 }
@@ -36,6 +38,7 @@ impl Tab {
             title: String::new(),
             state: TabState::Loading,
             pinned: false,
+            protected: false,
             created: now,
             last_active: now,
         }
@@ -157,12 +160,17 @@ impl TabManager {
             .count()
     }
 
-    /// Aktif olmayan, sabitlenmemiş canlı sekmeler; en eski önce.
+    /// Aktif olmayan, sabitlenmemiş ve korunmayan canlı sekmeler; en eski önce.
     fn candidates(&self) -> Vec<TabId> {
         let mut v: Vec<&Tab> = self
             .tabs
             .iter()
-            .filter(|t| t.state != TabState::Suspended && Some(t.id) != self.active && !t.pinned)
+            .filter(|t| {
+                t.state != TabState::Suspended
+                    && Some(t.id) != self.active
+                    && !t.pinned
+                    && !t.protected
+            })
             .collect();
         v.sort_by_key(|t| (t.last_active, t.id));
         v.into_iter().map(|t| t.id).collect()
@@ -285,6 +293,23 @@ mod tests {
         assert_eq!(out.len(), 1);
         assert_eq!(out[0].id, b);
         assert_eq!(m.get(a).unwrap().state, TabState::Loading);
+    }
+
+    #[test]
+    fn protected_tab_is_never_suspended() {
+        let t0 = base();
+        let mut m = mgr();
+        let a = m.open("https://a.example", t0);
+        let b = m.open("https://b.example", t0);
+        m.open("https://c.example", t0);
+        m.get_mut(a).unwrap().protected = true;
+        let out = m.tick(t0 + Duration::from_secs(3600), None);
+        assert_eq!(out.len(), 1);
+        assert_eq!(out[0].id, b);
+        assert_eq!(m.get(a).unwrap().state, TabState::Loading);
+        // Korumalı sekme bütçe ve kapasite kurallarından da muaf.
+        let out = m.tick(t0 + Duration::from_secs(3601), None);
+        assert!(!out.iter().any(|s| s.id == a));
     }
 
     #[test]

@@ -1,10 +1,10 @@
-# Rastium — Linux paketleme
+# Rustium — Linux paketleme
 
-Rastium şu an Linux'ta iki biçimde dağıtılır:
+Rustium şu an Linux'ta iki biçimde dağıtılır:
 
 | Biçim | Dosya | Ne zaman |
 |---|---|---|
-| **AppImage** | `dist/Rastium-<sürüm>-x86_64.AppImage` | Tek dosya, kurulumsuz çalıştırma, GitHub release |
+| **AppImage** | `dist/Rustium-<sürüm>-x86_64.AppImage` | Tek dosya, kurulumsuz çalıştırma, GitHub release |
 | **Flatpak** | `packaging/flatpak/org.rastium.Browser.yml` | GNOME 48 çalışma zamanı, Flathub'a uygun iskelet |
 | Release hattı | `.github/workflows/release.yml` | Tag push veya elle tetikleme |
 
@@ -49,7 +49,7 @@ Ek gereksinimler:
 
 ## 2. CEF: neden bu kadar büyük, nereden geliyor
 
-Rastium motoru kendisi yazmıyor: **CEF** (Chromium Embedded Framework)
+Rustium motoru kendisi yazmıyor: **CEF** (Chromium Embedded Framework)
 kullanıyor. Bu, paketin boyutunu belirleyen tek etken.
 
 **Sürüm zinciri:** `rastium-app` → `cef 158.1.1` → `cef-dll-sys 158.1.1+158.0.7`
@@ -127,7 +127,7 @@ cargo build --release --locked -p rastium-app
 
 ```sh
 packaging/linux/build-appimage.sh
-# çıktı: dist/Rastium-<sürüm>-x86_64.AppImage
+# çıktı: dist/Rustium-<sürüm>-x86_64.AppImage
 ```
 
 Betik **derleme yapmaz**; `target/release/rastium` ve `target/release/rastium_helper`
@@ -137,7 +137,7 @@ yoksa ne yapılacağını söyleyip çıkar.
 |---|---|
 | `--download-only` | Yalnızca `appimagetool`'u indirir ve çıkarır, sonra çıkar (CI'da önbellek ısıtma) |
 | `--strip-cef` | `libcef.so` + yardımcı `.so`'ları `strip --strip-unneeded` ile küçültür |
-| `--appdir <dizin>` | AppDir hedefi (varsayılan `target/rastium-appimage/Rastium.AppDir`) |
+| `--appdir <dizin>` | AppDir hedefi (varsayılan `target/rastium-appimage/Rustium.AppDir`) |
 | `--output <dosya>` | AppImage çıktı yolu |
 | `--help` | Seçenekleri yazar |
 
@@ -147,7 +147,7 @@ Ortam değişkenleri: `CARGO_TARGET_DIR`, `RASTIUM_DIST_DIR`, `RASTIUM_VERSION`,
 ### 3.3 AppDir düzeni
 
 ```
-Rastium.AppDir/
+Rustium.AppDir/
 ├── AppRun                     # giriş noktası (LD_LIBRARY_PATH burada)
 ├── rastium.desktop
 ├── rastium.svg
@@ -216,15 +216,15 @@ appimagetool ilk çalıştırmasında `type2-runtime`'ı (~1 MB) GitHub'dan indi
 ### 3.5 Doğrulama
 
 ```sh
-./dist/Rastium-0.0.1-x86_64.AppImage            # açılmalı
-sha256sum dist/Rastium-0.0.1-x86_64.AppImage    # betik zaten yazar
+./dist/Rustium-0.0.1-x86_64.AppImage            # açılmalı
+sha256sum dist/Rustium-0.0.1-x86_64.AppImage    # betik zaten yazar
 ```
 
 RAM ölçümü için hazır betik:
 
 ```sh
 scripts/bench-ram.sh --label rastium --marker rastium --wait 20 -- \
-  ./dist/Rastium-0.0.1-x86_64.AppImage
+  ./dist/Rustium-0.0.1-x86_64.AppImage
 ```
 
 ---
@@ -249,7 +249,7 @@ Paket üretmek (tek dosya `.flatpak`):
 
 ```sh
 flatpak-builder --force-clean --repo=repo build-dir packaging/flatpak/org.rastium.Browser.yml
-flatpak build-bundle repo Rastium.flatpak org.rastium.Browser
+flatpak build-bundle repo Rustium.flatpak org.rastium.Browser
 ```
 
 Notlar:
@@ -315,19 +315,19 @@ derlemesi) 45–90 dakika sürer. `timeout-minutes: 120` bu yüzden geniş.
 
 ## 6. Lisanslar (yayın öncesi zorunlu)
 
-Rastium MIT lisanslı ama **paket, Chromium/CEF taşıdığı için BSD-3 metinlerini ve
+Rustium MIT lisanslı ama **paket, Chromium/CEF taşıdığı için BSD-3 metinlerini ve
 üçüncü taraf bildirimlerini de içermek zorundadır.** AppImage scripti bunları
 şuraya koyar: `usr/share/licenses/rastium/`.
 
 | Dosya | Kaynak | Zorunlu? |
 |---|---|---|
 | `LICENSE` | depo kökü (MIT) | Evet — script otomatik kopyalar |
-| `LICENSES/CEF-BSD-3-Clause.txt` | CEF'in BSD-3 metni + `Copyright (c) 2013 Marshall A. Greenblatt` | Evet |
+| `LICENSES/CEF-BSD-3-Clause.txt` | CEF'in BSD-3 metni + `Copyright (c) 2008-2014 Marshall A. Greenblatt` | Evet |
 | `LICENSES/Chromium-BSD-3-Clause.txt` | Chromium `LICENSE` (BSD-3 + üçüncü taraf) | Evet |
 | `CREDITS.html` | CEF dağıtımındaki dosya (~5,3 MB), Chromium'un tüm üçüncü taraf bildirimleri | Evet — script `cef_linux_x86_64/CREDITS.html`'den kopyalar |
 | `LICENSES/MIT.txt` | proje MIT metni (arşiv bütünlüğü için) | Önerilir |
 
-Yani depoda şu dizin bulunmalı:
+Yani depoda şu dizin bulunmalı (v0.0.4 itibarıyla **mevcut**):
 
 ```
 LICENSES/
@@ -343,10 +343,10 @@ Ek yasal notlar:
 
 - **Codec/DRM:** H.264/AAC ve Widevine paketle gelmez; DRM'li servisler
   çalışmaz. Ticari lisans olmadan eklenmemeli.
-- **Marka:** "Chromium" ve "Chrome" adları ürün adı olarak kullanılmaz; Rastium
+- **Marka:** "Chromium" ve "Chrome" adları ürün adı olarak kullanılmaz; Rustium
   bağımsız bir projedir.
 - **chrome-sandbox:** Uygulama `no_sandbox: 1` ile çalışıyor
-  (`crates/rastium-app/src/app.rs`). AppImage squashfs'i salt-okunur olduğu için
+  (`crates/rastium-app/src/app/mod.rs`). AppImage squashfs'i salt-okunur olduğu için
   setuid bit zaten işlevsizdir; dosya yalnızca CEF dağıtımının bütünlüğü için
   kopyalanır. Flatpak'ta CEF sandbox'ı yerine Flatpak'ın kendi sandbox'ı
   kullanılır.
@@ -369,8 +369,8 @@ Ek yasal notlar:
   birinci hedef.
 - **`cargo-sources.json`:** Flatpak için üretilip commit'lenmedi; §4'teki komutla
   üretilmeli.
-- **`.gitignore`:** `dist/` henüz yok sayılmıyor; yerel üretimden sonra
-  `dist/` eklenmeli.
+- **İmza anahtarı:** Release hattı henüz GPG imzası üretmiyor; `SHA256SUMS`
+  yeterli görülüyor.
 
 ---
 
@@ -381,7 +381,7 @@ Ek yasal notlar:
 | `CEF dağıtımı bulunamadı: ...build/cef-dll-sys` | Release derlemesi yapılmamış ya da `CEF_PATH` her derlemede değişiyor. `CEF_PATH` sabit bir dizine verilip `cargo build --release -p rastium-app` tekrarlanmalı. |
 | `derleme çıktısı yok: target/release/rastium` | Önce `cargo build --release -p rastium-app` (bkz. §3.1). |
 | `appimagetool indirilemedi` | Ağ/proxy ya da GitHub rate limit. `APPIMAGETOOL_URL=...` ile ayna verin veya dosyayı `${XDG_CACHE_HOME:-$HOME/.cache}/rastium-tools` içine elle koyun. |
-| AppImage açılmıyor, "fuse" hatası | Sistemde `fuse2`/`libfuse.so.2` yok (Ubuntu 22.04+). Betik aracı zaten çıkarıp çalıştırır; uygulamayı da `APPIMAGE_EXTRACT_AND_RUN=1 ./dist/Rastium-*.AppImage` ile deneyin. |
+| AppImage açılmıyor, "fuse" hatası | Sistemde `fuse2`/`libfuse.so.2` yok (Ubuntu 22.04+). Betik aracı zaten çıkarıp çalıştırır; uygulamayı da `APPIMAGE_EXTRACT_AND_RUN=1 ./dist/Rustium-*.AppImage` ile deneyin. |
 | Uygulama açılıyor ama sayfa siyah | X11/XWayland yok ya da GPU süreci çöktü. `RASTIUM_*` günlükleri `${XDG_CACHE_HOME:-$HOME/.cache}/rastium/cef.log` altında; ayrıca `--no-sandbox` zaten açık, `--disable-gpu` ile deneyin. |
 | `GTK başlatılamadı` | `libgtk-3-0` kurulu değil veya `DISPLAY`/`WAYLAND_DISPLAY` boş. |
 | Flatpak derlemesi CEF indirirken takılıyor | Modüle `--share=network` verilmemiş ya da CEF CDN erişilemiyor (§4). |

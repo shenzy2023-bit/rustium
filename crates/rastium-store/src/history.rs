@@ -40,6 +40,19 @@ impl Store {
         Ok(())
     }
 
+    /// Var olan bir geçmiş satırının unvanını tazeler.
+    ///
+    /// Sayfa başlığı çoğu zaman gezinmeden sonra geldiği için bu yol ayrı
+    /// tutulur: `visit_count` ve `visited_at` **değişmez**, yalnızca unvan
+    /// yazılır. Adres geçmişte yoksa `false` döner (yeni satır açılmaz).
+    pub fn update_title(&self, url: &str, title: &str) -> Result<bool> {
+        let satir = self.conn().execute(
+            "UPDATE history SET title = ?1 WHERE url = ?2",
+            params![title, url],
+        )?;
+        Ok(satir > 0)
+    }
+
     /// En son ziyaret edilenlerden başlayarak `limit` kayıt döndürür.
     pub fn recent(&self, limit: usize) -> Result<Vec<HistoryEntry>> {
         let mut stmt = self.conn().prepare(&format!(
@@ -123,6 +136,38 @@ mod tests {
         assert_eq!(kayitlar[0].title, "İkinci", "unvan tazelenmeli");
         assert_eq!(kayitlar[0].visited_at, 200, "zaman tazelenmeli");
         assert_eq!(kayitlar[0].visit_count, 2, "sayaç artmalı");
+    }
+
+    #[test]
+    fn unvan_guncellenir_ama_sayac_artmaz() {
+        let depo = depo();
+        depo.record_visit("https://ornek.test/", "", 100).unwrap();
+
+        let guncellendi = depo
+            .update_title("https://ornek.test/", "Gerçek başlık")
+            .unwrap();
+        assert!(guncellendi, "var olan adres için true dönmeli");
+
+        let kayitlar = depo.recent(10).unwrap();
+        assert_eq!(kayitlar.len(), 1);
+        assert_eq!(kayitlar[0].title, "Gerçek başlık", "unvan yazılmalı");
+        assert_eq!(kayitlar[0].visit_count, 1, "sayaç artmamalı");
+        assert_eq!(kayitlar[0].visited_at, 100, "zaman tazelenmemeli");
+    }
+
+    #[test]
+    fn unvan_guncelleme_gecmiste_olmayan_adres_icin_false_doner() {
+        let depo = depo();
+        depo.record_visit("https://ornek.test/", "Var olan", 100)
+            .unwrap();
+
+        let guncellendi = depo.update_title("https://yok.test/", "Yeni").unwrap();
+        assert!(!guncellendi, "geçmişte olmayan adres için false dönmeli");
+
+        let kayitlar = depo.recent(10).unwrap();
+        assert_eq!(kayitlar.len(), 1, "yeni satır açılmamalı");
+        assert_eq!(kayitlar[0].url, "https://ornek.test/");
+        assert_eq!(kayitlar[0].title, "Var olan", "başka satır bozulmamalı");
     }
 
     #[test]

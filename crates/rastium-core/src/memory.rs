@@ -41,6 +41,29 @@ pub fn parse_ppid(stat: &str) -> Option<u32> {
     fields.next()?.parse::<u32>().ok()
 }
 
+/// `/proc/meminfo` içeriğinden `MemTotal:` satırını kB cinsinden okur.
+pub fn parse_memtotal_kb(contents: &str) -> Option<u64> {
+    contents.lines().find_map(|line| {
+        let rest = line.strip_prefix("MemTotal:")?;
+        rest.split_whitespace().next()?.parse::<u64>().ok()
+    })
+}
+
+/// Sistemin toplam fiziksel belleği (bayt); okunamazsa `None`.
+pub fn system_total_ram_bytes() -> Option<u64> {
+    let contents = fs::read_to_string("/proc/meminfo").ok()?;
+    parse_memtotal_kb(&contents).map(|kb| kb * 1024)
+}
+
+/// Toplam RAM'in %12'sini önerilen bellek bütçesi olarak döndürür (MB).
+///
+/// Sonuç [512, 2048] MB aralığına sıkıştırılır: küçük makinelerde bütçe
+/// işe yarar kalır, büyük makinelerde tarayıcı sınırsız büyümez.
+pub fn recommended_memory_budget_mb(total_ram_bytes: u64) -> u64 {
+    let mb = total_ram_bytes / (1024 * 1024) * 12 / 100;
+    mb.clamp(512, 2048)
+}
+
 pub fn read_pss_bytes(pid: u32) -> Option<u64> {
     let contents = fs::read_to_string(format!("/proc/{pid}/smaps_rollup")).ok()?;
     parse_pss_kb(&contents).map(|kb| kb * 1024)
@@ -127,6 +150,25 @@ mod tests {
         // comm alanı boşluk ve ')' içerebilir; son ')' esas alınır.
         assert_eq!(parse_ppid("42 (weird)name) S 9 0 0"), Some(9));
         assert_eq!(parse_ppid("bozuk"), None);
+    }
+
+    #[test]
+    fn parses_memtotal_line() {
+        let sample = "MemTotal:       16303112 kB\nMemFree:         1234567 kB\n";
+        assert_eq!(parse_memtotal_kb(sample), Some(16_303_112));
+        // Alan adı tam eşleşmeli; benzer satırlar yok sayılır.
+        assert_eq!(parse_memtotal_kb("MemTotalSwap: 100 kB\n"), None);
+        assert_eq!(parse_memtotal_kb("MemFree: 100 kB\n"), None);
+    }
+
+    #[test]
+    fn recommends_clamped_twelve_percent_budget() {
+        // 4 GiB -> %12 = 491 MB, alt sınıra yükselir.
+        assert_eq!(recommended_memory_budget_mb(4 * 1024 * 1024 * 1024), 512);
+        // 8 GiB -> %12 = 983 MB, aralık içinde.
+        assert_eq!(recommended_memory_budget_mb(8 * 1024 * 1024 * 1024), 983);
+        // 32 GiB -> %12 = 3932 MB, üst sınıra düşer.
+        assert_eq!(recommended_memory_budget_mb(32 * 1024 * 1024 * 1024), 2048);
     }
 
     #[test]

@@ -3,10 +3,16 @@
 //! Panel yalnızca GTK tarafında yaşar. Veriyi `app` modülünden okur,
 //! yalnızca kullanıcı eylemiyle (satıra tıklama, yer imi silme) yazar;
 //! CEF'e doğrudan dokunmaz.
+//!
+//! İndirmeler sayfası `app::downloads_recent` sözleşmesine bağlıdır:
+//! `DownloadEntry { filename: String, url: String, dir: PathBuf,
+//! status: DownloadStatus, size_bytes: u64 }` ve
+//! `DownloadStatus::{Completed, InProgress, Cancelled}`. Durum metni
+//! burada üretilir; `app` yalnızca durumu taşır.
 
 use gtk::prelude::*;
 
-use crate::app;
+use crate::app::{self, DownloadEntry, DownloadStatus};
 
 /// Panelin genişliği (px). Sağ kenara yaslanır.
 pub const PANEL_WIDTH: i32 = 360;
@@ -19,6 +25,7 @@ const LIST_LIMIT: usize = 100;
 pub enum PanelPage {
     History,
     Bookmarks,
+    Downloads,
 }
 
 impl PanelPage {
@@ -27,6 +34,7 @@ impl PanelPage {
         match self {
             Self::History => "gecmis",
             Self::Bookmarks => "yer-imleri",
+            Self::Downloads => "indirmeler",
         }
     }
 }
@@ -42,6 +50,7 @@ pub struct Panel {
     stack: gtk::Stack,
     history: gtk::ListBox,
     bookmarks: gtk::ListBox,
+    downloads: gtk::ListBox,
 }
 
 impl Panel {
@@ -81,13 +90,31 @@ impl Panel {
 
         // --- arama ---------------------------------------------------------
         let search = gtk::SearchEntry::new();
-        search.set_placeholder_text(Some("Geçmişte ve yer imlerinde ara"));
+        search.set_placeholder_text(Some("Geçmiş, yer imleri ve indirmelerde ara"));
 
         // --- listeler ------------------------------------------------------
         let history = list_box();
         let bookmarks = list_box();
+        let downloads = list_box();
         stack.add_titled(&scrolled(&history), "gecmis", "Geçmiş");
         stack.add_titled(&scrolled(&bookmarks), "yer-imleri", "Yer imleri");
+
+        // İndirmeler: listenin üstünde "Temizle" düğmesi.
+        let clear_button = gtk::Button::with_label("Temizle");
+        clear_button.set_relief(gtk::ReliefStyle::None);
+        clear_button.style_context().add_class("flat");
+        clear_button.style_context().add_class("panel-clear");
+        clear_button.set_valign(gtk::Align::Center);
+        clear_button.set_tooltip_text(Some("İndirme listesini temizle"));
+
+        let downloads_head = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        downloads_head.set_halign(gtk::Align::End);
+        downloads_head.pack_end(&clear_button, false, false, 0);
+
+        let downloads_page = gtk::Box::new(gtk::Orientation::Vertical, 6);
+        downloads_page.pack_start(&downloads_head, false, false, 0);
+        downloads_page.pack_start(&scrolled(&downloads), true, true, 0);
+        stack.add_titled(&downloads_page, "indirmeler", "İndirmeler");
 
         root.pack_start(&head, false, false, 0);
         root.pack_start(&search, false, false, 0);
@@ -100,6 +127,7 @@ impl Panel {
             stack,
             history,
             bookmarks,
+            downloads,
         };
 
         let close_panel = panel.clone();
@@ -109,6 +137,13 @@ impl Panel {
         panel
             .search
             .connect_search_changed(move |_| search_panel.refresh());
+
+        // Temizle: kayıtları siler, listeyi bir sonraki döngüde tazeler.
+        let clear_panel = panel.clone();
+        clear_button.connect_clicked(move |_| {
+            app::clear_downloads();
+            clear_panel.refresh_later();
+        });
 
         // Panel kapalı başlar; açan taraf `open` çağırır.
         panel.revealer.set_reveal_child(false);
@@ -127,11 +162,12 @@ impl Panel {
         self.revealer.set_reveal_child(false);
     }
 
-    /// İki listeyi de yeniden doldurur.
+    /// Üç listeyi de yeniden doldurur.
     pub fn refresh(&self) {
         let query = self.search.text().trim().to_owned();
         self.fill_history(&query);
         self.fill_bookmarks(&query.to_lowercase());
+        self.fill_downloads(&query.to_lowercase());
     }
 
     /// Yenilemeyi bir sonraki döngüye erteler: silme düğmesinin kendi
@@ -203,6 +239,35 @@ impl Panel {
             self.bookmarks.add(&row);
         }
         self.bookmarks.show_all();
+    }
+
+    /// İndirmeler listesini doldurur (`needle` küçük harfe çevrilmiş arama).
+    ///
+    /// Durum metni ve boyut biçimi burada üretilir; satıra tıklamak dosyanın
+    /// bulunduğu dizini sistem dosya yöneticisinde açar.
+    fn fill_downloads(&self, needle: &str) {
+        clear(&self.downloads);
+        let mut items = app::downloads_recent(LIST_LIMIT);
+        if !needle.is_empty() {
+            items.retain(|entry| {
+                entry.filename.to_lowercase().contains(needle)
+                    || entry.url.to_lowercase().contains(needle)
+            });
+        }
+        if items.is_empty() {
+            let text = if needle.is_empty() {
+                "Henüz indirme yok"
+            } else {
+                "Sonuç bulunamadı"
+            };
+            self.downloads.add(&placeholder_row(text));
+            self.downloads.show_all();
+            return;
+        }
+        for entry in &items {
+            self.downloads.add(&download_row(entry));
+        }
+        self.downloads.show_all();
     }
 
     /// Yer imi satırı: başlık + adres + silme düğmesi.
@@ -383,6 +448,78 @@ fn entry_row(title: &str, url: &str) -> gtk::ListBoxRow {
     line.pack_start(&text_block(title, url), true, true, 0);
     row.add(&line);
     row
+}
+
+/// İndirme satırı: dosya adı + durum/boyut.
+fn download_row(entry: &DownloadEntry) -> gtk::ListBoxRow {
+    let row = gtk::ListBoxRow::new();
+    row.style_context().add_class("panel-row");
+
+    let title = gtk::Label::new(Some(&entry.filename));
+    title.set_xalign(0.0);
+    title.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    title.set_max_width_chars(34);
+    title.style_context().add_class("panel-title");
+
+    let detail = gtk::Label::new(Some(&download_detail(entry)));
+    detail.set_xalign(0.0);
+    detail.style_context().add_class("panel-url");
+
+    let block = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    block.set_hexpand(true);
+    block.pack_start(&title, false, false, 0);
+    block.pack_start(&detail, false, false, 0);
+
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    line.pack_start(&download_icon(), false, false, 0);
+    line.pack_start(&block, true, true, 0);
+    row.add(&line);
+
+    // Tıklama: dosyanın indiği dizini dosya yöneticisinde aç.
+    let tooltip = entry.dir.to_string_lossy().into_owned();
+    row.set_tooltip_text(Some(tooltip.as_str()));
+    let dir = entry.dir.clone();
+    row.connect_activate(move |_| open_directory(&dir));
+    row
+}
+
+/// Satır başındaki dosya simgesi.
+fn download_icon() -> gtk::Image {
+    let image = gtk::Image::from_icon_name(Some("folder-download-symbolic"), gtk::IconSize::Menu);
+    image.style_context().add_class("panel-url");
+    image.set_valign(gtk::Align::Start);
+    image
+}
+
+/// Durum ve boyut: "Tamamlandı • 1.2 MB", "İndiriliyor" veya "İptal".
+fn download_detail(entry: &DownloadEntry) -> String {
+    match entry.status {
+        DownloadStatus::Completed => format!("Tamamlandı • {}", format_size(entry.size_bytes)),
+        DownloadStatus::InProgress => "İndiriliyor".to_owned(),
+        DownloadStatus::Cancelled => "İptal".to_owned(),
+    }
+}
+
+/// Bayt cinsinden boyutu kısa metne çevirir (1.2 MB).
+fn format_size(bytes: u64) -> String {
+    const KB: f64 = 1024.0;
+    let bytes = bytes as f64;
+    if bytes < KB {
+        format!("{bytes:.0} B")
+    } else if bytes < KB * KB {
+        format!("{:.1} KB", bytes / KB)
+    } else if bytes < KB * KB * KB {
+        format!("{:.1} MB", bytes / (KB * KB))
+    } else {
+        format!("{:.2} GB", bytes / (KB * KB * KB))
+    }
+}
+
+/// Dizini sistem dosya yöneticisinde açar; hata günlüğe yazılır.
+fn open_directory(dir: &std::path::Path) {
+    if let Err(e) = std::process::Command::new("xdg-open").arg(dir).spawn() {
+        eprintln!("dizin açılamadı ({}): {e}", dir.display());
+    }
 }
 
 /// Başlık boşsa adresi başlık yerine kullan.

@@ -21,7 +21,7 @@ kazancı vermez.
 | Mojo IPC | — | Küçük | Çok yüksek; tüm süreç iletişimi |
 | Ağ yığını | hyper/rustls | Belki %5 | Orta; sertifika/HTTP2/QUIC uyumu |
 | ICU/font | rustybuzz | Font önbelleği | Düşük-orta |
-| Sekme yaşam döngüsü | **Rastium'de zaten Rust** | **%30-50** | Düşük — doğru yer burası |
+| Sekme yaşam döngüsü | **Rustium'de zaten Rust** | **%30-50** | Düşük — doğru yer burası |
 
 ## Neden CEF ile olmaz
 CEF, Chromium'u **hazır ikili** olarak dağıtır (`libcef.so` ~200 MB). İçindeki
@@ -36,7 +36,7 @@ değil.
 
 ## Doğru sıra
 1. **Politika katmanı (Rust):** sekme askıya alma, bellek bütçesi, adblock — en
-   yüksek kazanç, sıfır motor riski. (Rastium'nin yaptığı.)
+   yüksek kazanç, sıfır motor riski. (Rustium'nin yaptığı.)
 2. **Çalışma zamanı ayarları:** BFCache, ön yükleme, GPU önbelleği, eklenti yok.
 3. **Motor içi değişiklik:** ancak kendi Chromium derleme hattı ve en az 1 tam
    zamanlı bakımcı varsa.

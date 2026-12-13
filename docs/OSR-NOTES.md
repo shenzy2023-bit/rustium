@@ -32,9 +32,9 @@ Bunlar `main.rs` içinde otomatik ekleniyor (kendini bir kez yeniden başlatır)
 | Durum | Süreç | PSS |
 |---|---|---|
 | Chrome 159 (4 sekme canlı) | 23 | 614,6 MB |
-| Rastium (4 sekme canlı, OSR) | 13 | 801,6 MB |
-| Rastium (max_live=2, askıya alma sonrası) | 7 | **485,3 MB** |
-| Rastium (boşta askıya alma, 3 sekme kapalı) | 7 | 522,9 MB |
+| Rustium (4 sekme canlı, OSR) | 13 | 801,6 MB |
+| Rustium (max_live=2, askıya alma sonrası) | 7 | **485,3 MB** |
+| Rustium (boşta askıya alma, 3 sekme kapalı) | 7 | 522,9 MB |
 
 OSR'nin kare tamponları canlı sekme başına ek yük getiriyor; kazanç askıya
 almadan geliyor. Hedef: `max_live=3-4`, boşta 5 dk varsayılanlarıyla
@@ -44,7 +44,7 @@ Chrome'un ~%20 altında kalmak.
 | Tarayıcı | Süreç | PSS |
 |---|---|---|
 | Chrome 159 | 22 | 657,6 MB |
-| Rastium (CEF 158, OSR) | 12 | 665,4 MB |
+| Rustium (CEF 158, OSR) | 12 | 665,4 MB |
 
 Süreç sayısı %45 düşük; RAM farkı yok. Asıl kazanç **sekme askıya alma**
 devreye girince gelecek (politika kodu hazır, doğrulanacak).

@@ -66,6 +66,22 @@ headerbar button.titlebutton.close:hover { background-color: #e81123; color: #ff
 }
 .chrome-tab .tab-close:hover { background-color: #4a4d51; color: #e8eaed; }
 
+/* sekme durumları: uyutulmuş (soluk/italik), sabitlenmiş, ses çalan, sessiz */
+.chrome-tab.suspended { opacity: 0.58; }
+.chrome-tab.suspended label { font-style: italic; }
+
+.chrome-tab.pinned {
+    padding: 0 8px;
+    box-shadow: inset 0 2px 0 #8ab4f8;
+}
+
+.chrome-tab.playing .tab-favicon { box-shadow: 0 0 0 2px #81c995; }
+
+.chrome-tab.muted .tab-favicon {
+    opacity: 0.55;
+    box-shadow: 0 0 0 2px #f28b82;
+}
+
 .chrome-newtab {
     background: transparent;
     border: none;
@@ -222,6 +238,14 @@ scrollbar button { min-width: 0; min-height: 0; padding: 0; border: none; backgr
 }
 .panel-delete:hover { background-color: #4a4d51; color: #f28b82; }
 
+.panel-clear {
+    background: transparent; border: none; box-shadow: none;
+    color: #9aa0a6; border-radius: 9999px;
+    min-width: 24px; min-height: 24px; padding: 2px;
+    font-size: 11px; font-weight: 600;
+}
+.panel-clear:hover { background-color: #3c4043; color: #e8eaed; }
+
 /* --- sağ üst menü ----------------------------------------------------- */
 .rastium-popover {
     background-color: #35363a;
@@ -245,3 +269,92 @@ scrollbar button { min-width: 0; min-height: 0; padding: 0; border: none; backgr
 
 .menu-sep { background-color: #4a4d51; min-height: 1px; margin: 4px 8px; }
 .menu-accel { color: #9aa0a6; font-size: 12px; }
+
+/* --- sayfada ara çubuğu (Ctrl+F) -------------------------------------- */
+/* İçeriğin üstüne binen koyu kart; Chrome'daki find bar'ın karşılığı. */
+.find-bar {
+    background-color: #292a2d;
+    border: 1px solid #3c4043;
+    border-radius: 8px;
+    margin: 8px;
+    padding: 4px 8px;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.45);
+}
+
+.find-bar entry {
+    background-color: #202124;
+    color: #e8eaed;
+    border: 1px solid transparent;
+    border-radius: 6px;
+    padding: 2px 8px;
+    min-height: 26px;
+    caret-color: #8ab4f8;
+}
+.find-bar entry:focus { border-color: #8ab4f8; }
+
+.find-count { color: #9aa0a6; font-size: 12px; }
+
+.find-bar button {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #c4c7c5;
+    border-radius: 9999px;
+    min-width: 26px;
+    min-height: 26px;
+    padding: 2px;
+    font-size: 14px;
+}
+.find-bar button:hover { background-color: #4a4d51; color: #e8eaed; }
+.find-bar button:disabled { color: #5f6368; }
+
+/* --- ayarlar penceresi ------------------------------------------------ */
+.settings-dialog {
+    background-color: #292a2d;
+    color: #e8eaed;
+}
+.settings-dialog button {
+    background-color: #3c4043;
+    border: none;
+    box-shadow: none;
+    color: #e8eaed;
+    border-radius: 6px;
+    padding: 6px 14px;
+    min-height: 28px;
+}
+.settings-dialog button:hover { background-color: #4a4d51; }
+.settings-dialog label { color: #e8eaed; }
+.settings-dialog checkbutton label,
+.settings-dialog radiobutton label { color: #c4c7c5; }
+
+/* --- adres çubuğu kilit simgesi --------------------------------------- */
+/* Güvenli bağlantı yeşil, şifresiz bağlantı kırmızı görünür. */
+.url-lock-secure { color: #81c995; }
+.url-lock-insecure { color: #f28b82; }
+
+/* --- kalkan düğmesi ve sayacı ---------------------------------------- */
+/* Araç çubuğundaki kompakt hap düğme; kapalıyken soluk durur. */
+.shield-btn {
+    min-width: 28px;
+    min-height: 28px;
+    padding: 2px 7px;
+    border-radius: 9999px;
+    background: transparent;
+    border: none;
+    box-shadow: none;
+}
+.shield-btn:hover { background-color: #4a4d51; }
+.shield-btn.shield-off { opacity: 0.55; }
+
+.shield-count {
+    font-size: 11px;
+    font-weight: 700;
+    color: #8ab4f8;
+    margin-left: 3px;
+}
+
+/* --- kalkan açılır paneli -------------------------------------------- */
+.shield-popover { padding: 12px; min-width: 240px; }
+.shield-title { font-weight: 700; font-size: 14px; color: #e8eaed; }
+.shield-host { color: #9aa0a6; font-size: 12px; }
+.shield-stat { color: #c4c7c5; font-size: 12px; }

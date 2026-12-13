@@ -1,90 +1,131 @@
-# Rastium
+<div align="center">
+  <img src="docs/logo.png" alt="Rustium logo" width="140" height="140">
+  <h1>Rustium</h1>
+  <p>
+    A lightweight desktop web browser written in Rust with GTK3 and Chromium (CEF 158 windowless OSR), built for full web compatibility at a fraction of standard browser RAM usage.
+  </p>
+  <p>
+    <strong>Latest release:</strong> <code>v0.7.0</code> &nbsp;|&nbsp;
+    <strong>Platform:</strong> Linux (<code>x86_64</code>) &mdash; <em>Windows support coming soon</em>
+  </p>
+</div>
 
-![Rastium — Vikipedi](docs/screenshots/wikipedia.png)
+> **Platform support:** Rustium currently targets **Linux (`x86_64`)** (distributed as a portable AppImage or built from source). **Windows support is planned and coming soon.**
 
-Rust ile yazılmış, Chromium motorunu kullanan hafif bir masaüstü tarayıcı.
-Amaç: **Chrome'un açabildiği her siteyi açmak, ama Chrome kadar RAM yememek.**
+![Rustium browser displaying Wikipedia](docs/screenshots/wikipedia.png)
 
-> Durum: **Faz 1 (ilk pencere)**. CEF/Chromium gömüldü, gerçek site açılıyor.
-> Sekmeler, askıya alma ve adblock sırada.
+---
 
-## Neden
+## Memory & Process Benchmarks
 
-Fedora 44'te ölçüldü (PSS, aynı sayfa, aynı makine, 13 Aralık 2026):
+Measured on Fedora 44 (`x86_64`) against real **HTTP 200** local test pages serving HTML, JavaScript, SVG, and a `@font-face` WebFont (`WOFF2`), using `rastium-mem` (full process-tree PSS from `/proc/<pid>/smaps_rollup`, where shared memory pages are counted once).
 
-| Tarayıcı | Sayfa | Süreç | RAM |
-|---|---|---|---|
-| Chrome 159 | `example.org` | 20 | **478,6 MB** |
-| **Rastium (CEF 158)** | `example.org` | 12 | **404,3 MB** |
-| Chrome 159 | 4 sekme (2×Wikipedia, example, Rust) | 23 | **614,6 MB** |
-| **Rastium, 4 sekme canlı** | aynı sayfalar | 13 | 801,6 MB |
-| **Rastium, askıya alma sonrası** | aynı sekmeler | **7** | **485,3 MB** |
+### 1 Tab
 
-Askıya alma (boşta kalan sekmenin tarayıcısını kapatma) 4 sekmede
-**%39 RAM ve %70 süreç** kazancı sağlıyor; Chrome'un altına iniyor.
-| Chrome 159 (headless) | boş | 14 | 427 MB |
-| Chrome 159 (headless) | Wikipedia | 14 | 498 MB |
+| Browser / Profile | Processes | Total PSS | Requests Loaded | RAM Saved vs Competitor |
+|---|---:|---:|---|---|
+| **Mozilla Firefox 162.0** | 14 | 712.4 MB | 1 HTML, 1 WebFont | Baseline |
+| **Google Chrome 159.0.8154.58** | 16 | 580.8 MB | 1 HTML, 1 WebFont | Baseline |
+| **Rustium (Standard)** | 8 | **450.8 MB** | 1 HTML, 1 WebFont | **22.4% less than Chrome**, **36.7% less than Firefox** |
+| **Rustium (Ultra)** | 7 | **436.2 MB** | 1 HTML, **0 WebFont** | **24.9% less than Chrome**, **38.8% less than Firefox** |
 
-İlk pencere %15 daha az RAM ve %40 daha az süreç. Asıl kazanç sekme askıya
-alma + adblock ile gelecek; bu tablo her fazda güncellenecek.
+### 10 Tabs
 
-Rust'un kazandırdığı şey bellek **güvenliği**; RAM tasarrufu mimariden gelir.
-Rastium'nin RAM stratejisi üç ayaklı:
+| Browser / Profile | Processes | Total PSS | Requests Loaded | RAM Saved vs Competitor |
+|---|---:|---:|---|---|
+| **Mozilla Firefox 162.0** | 17 | 746.0 MB | 10 HTML, 10 WebFont | Baseline |
+| **Google Chrome 159.0.8154.58** | 25 | 653.3 MB | 10 HTML, 10 WebFont | Baseline |
+| **Rustium (Standard, `MAX_LIVE=2`) — Live** | 10 | 579.6 MB | 10 pages | 11.3% less than Chrome, 22.3% less than Firefox |
+| **Rustium (Standard, `MAX_LIVE=2`) — Suspended** | 5 | **489.3 MB** | 10 pages | **25.1% less than Chrome**, **34.4% less than Firefox** |
+| **Rustium (Ultra) — Live** | 7 | 506.3 MB | 10 pages | 22.5% less than Chrome, 32.1% less than Firefox |
+| **Rustium (Ultra) — Suspended** | 4 | **481.0 MB** | 10 pages (**0 WebFont**) | **26.4% less than Chrome**, **35.5% less than Firefox** |
 
-1. **Sekme askıya alma** — pasif sekmelerin webview'ını yok et, geri gelince kur.
-2. **Reklam/tracker engelleme** — sayfa başına %20-40 bellek ve CPU tasarrufu.
-3. **Şişkinlik yok** — Google servisleri, senkronizasyon, mağaza, ön yükleme yok.
+*Ultra profile enables `in_process_gpu` plus remote WebFont and third-party media content brakes. Benchmark measurements above were captured on v0.6.3; v0.7.0 builds on the same engine with zero-copy Cairo OSR, site permissions, and cookie controls.*
 
-## Mimari (kısa)
+---
 
+## Why Rustium Uses Less RAM
+
+1. **Tab Suspension & PSS Memory Budget:** Inactive tabs tear down their underlying Chromium browser instance once idle (`suspend_idle_secs`, `suspend_max_live`) or when total process-tree PSS exceeds `memory_budget_mb`, while keeping a 1/4-scale preview frame and restoring scroll position on return.
+2. **Built-in Ad & Tracker Blocking (`adblock-rust`):** Combines EasyList and EasyPrivacy with zero-copy FlatBuffers `engine.dat` caching, cosmetic `##` DOM hiding, and per-site toggles via Rustium Shield.
+3. **Zero Bloat & Content Brakes:** No Google background sync, store, or speculative preloading (`Prerender2`, `BackForwardCache`, and `SpareRenderer` disabled; V8 `--optimize-for-size` and background heap/memory pressure trimming). Optional content brakes block autoplay, remote WebFonts, and third-party media streams.
+
+---
+
+## Features (v0.7.0)
+
+- **Zero-Copy Cairo OSR & DMA-BUF Path:** Per-tab reusable `cairo::ImageSurface` with dirty-rect blitting (no per-redraw buffer cloning), Linux linear DMA-BUF handling in `on_accelerated_paint`, and adaptive FPS (`60 fps` during interaction, `3 fps` idle, `1 fps` background).
+- **Site Permission Manager & Cookie Control:** SQLite-backed permissions (`camera`, `microphone`, `geolocation`, `notifications`, `clipboard`) with interactive GTK prompts, remember-per-site persistence, per-site permission reset in Rustium Shield, and one-click per-site or global cookie clearing.
+- **Rustium Shield & Privacy Hardening:**
+  - Network and cosmetic (`##`) ad/tracker filtering with per-tab blocked counters.
+  - Automatic HTTPS-First upgrades with local/private network exemptions and HTTP fallback on errors.
+  - URL tracking parameter stripping (`utm_*`, `fbclid`, `gclid`, etc.), third-party cookie blocking, and WebRTC local IP leak protection.
+- **Content Brakes & Reader Mode (`F9`):** Disable autoplay, remote WebFonts, and third-party media streams; press `F9` to switch into a clean dark reader overlay that pauses page audio/video.
+- **Ultra Low-RAM Profile:** Settings checkboxes and env overrides for `in_process_gpu` (`RASTIUM_IN_PROCESS_GPU=1`), `process_per_site` (`RASTIUM_PROCESS_PER_SITE=1`), V8 heap limit (`RASTIUM_V8_MAX_MB`), and renderer process limits.
+- **Desktop Browser Essentials:** Tab pinning/muting/sleeping, session restore, find-in-page (`Ctrl+F`), per-site zoom persistence, download manager, right-click context menu, DevTools (`F12`), and SQLite (`WAL`) history, bookmarks, downloads, and preferences.
+
+---
+
+## Architecture
+
+```text
+crates/
+├── rastium-core    # Engine-agnostic core: Engine trait, TabManager, SuspendPolicy,
+│                   # /proc PSS measurement, Settings, HTTPS-First, URL privacy cleaning
+├── rastium-store   # SQLite (WAL, forward migrations v1..v4): history, bookmarks,
+│                   # session, downloads, site_prefs, site_permissions
+├── rastium-adblock # adblock-rust wrapper: multi-list compilation, FlatBuffers engine.dat
+│                   # cache, ResourceKind mapping, cosmetic CSS & DOM selector matching
+├── rastium-cli     # rastium-mem: process-tree PSS inspection CLI
+└── rastium-app     # GTK3 desktop shell, zero-copy CEF 158 OSR renderer & rastium_helper
 ```
-rastium-core   → motor bağımsız çekirdek: Engine trait, sekmeler, bellek, ayarlar
-rastium-cli    → rastium-mem: bir süreç ağacının gerçek RAM'ini (PSS) ölçer
-rastium-app    → (Faz 1) pencere + webview + sekme çubuğu
-```
 
-Motor değiştirilebilir: `CefEngine` (Chromium) ana hedef, `WryEngine` hızlı
-geliştirme için. Ayrıntı: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
-Yol haritası: [docs/PLAN.md](docs/PLAN.md).
+---
 
-## Özellikler (v0.1)
+## Keyboard Shortcuts
 
-- Chrome'a benzeyen sekme şeridi, adres çubuğu, geri/ileri/yenile
-- **Sekme askıya alma**: boşta kalan sekmelerin motoru kapatılır (varsayılan:
-  5 dk boşta, en fazla 4 canlı sekme) — RAM kazancının kaynağı
-- **Reklam/tracker engelleme**: EasyList otomatik indirilir, kozmetik filtreler
-  sayfaya enjekte edilir
-- **Oturum geri yükleme**: kapanıp açılınca sekmeler geri gelir
-- Geçmiş kaydı (SQLite), yer imi API'si, indirme yöneticisi (`~/Downloads`)
-- Yeni sekme sayfası: arama kutusu + kısayollar
-- Menü (⋮): yeni sekme, yer imine ekle, geçmiş, yer imleri, hakkında
-- Sağdan açılan geçmiş/yer imleri paneli, arama, orta tıkla yeni sekmede aç
-- AppImage + Flatpak paketleme ve GitHub release hattı (`packaging/`)
-- `target=_blank` bağlantılar yeni sekmede açılır
-- Arka plan sekmeleri 2 fps çizer (CPU/bellek dalgalanması azalır)
-
-### Kısayollar
-
-| Tuş | İşlev |
+| Shortcut | Action |
 |---|---|
-| `Ctrl+T` | Yeni sekme |
-| `Ctrl+W` | Sekmeyi kapat |
-| `Ctrl+Shift+T` | Son kapatılan sekmeyi aç |
-| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Sekme değiştir |
-| `Ctrl+L` | Adres çubuğuna git |
-| `Ctrl+R` / `F5` | Yenile |
-| `Alt+Sol` / `Alt+Sağ` | Geri / ileri |
-| `Ctrl+D` | Yer imlerine ekle |
+| `Ctrl+T` | Open new tab |
+| `Ctrl+W` | Close active tab |
+| `Ctrl+Shift+T` | Reopen last closed tab |
+| `Ctrl+Tab` / `Ctrl+Shift+Tab` | Next / previous tab |
+| `Ctrl+L` | Focus address bar |
+| `Ctrl+R` / `F5` | Reload active tab |
+| `Alt+Left` / `Alt+Right` | Back / forward |
+| `Ctrl+D` | Bookmark current page |
+| `Ctrl+F` | Find in page (`Escape` closes) |
+| `Ctrl+H` | History side panel |
+| `Ctrl+Shift+O` | Bookmarks side panel |
+| `Ctrl+J` | Downloads side panel |
+| `Ctrl++` / `Ctrl+-` / `Ctrl+0` | Zoom in / out / reset |
+| `Ctrl+,` | Open settings dialog |
+| `F9` | Toggle Reader Mode |
+| `F12` / `Ctrl+Shift+I` | Open DevTools |
 
-## Kurulum (AppImage)
+---
+
+## Installation (Linux AppImage)
+
+Download `Rustium-0.7.0-x86_64.AppImage` (and optional `SHA256SUMS`) from the [GitHub Releases](https://github.com/shenzy2023-bit/rastium/releases) page:
 
 ```sh
-chmod +x Rastium-0.0.1-x86_64.AppImage
-./Rastium-0.0.1-x86_64.AppImage
+sha256sum -c SHA256SUMS
+chmod +x Rustium-0.7.0-x86_64.AppImage
+./Rustium-0.7.0-x86_64.AppImage
 ```
-FUSE yoksa: `--appimage-extract-and-run`.
 
-## Hızlı başlangıç
+If FUSE is unavailable on your system:
+
+```sh
+./Rustium-0.7.0-x86_64.AppImage --appimage-extract-and-run
+```
+
+---
+
+## Building from Source (Linux)
+
+### Core workspace tests (no CEF download needed)
 
 ```sh
 cargo test
@@ -92,9 +133,29 @@ cargo run -p rastium-cli --bin rastium-mem -- --self
 cargo run -p rastium-cli --bin rastium-mem -- <pid>
 ```
 
-Chromium motoru (CEF) ve webview için ek sistem paketleri gerekir; Faz 1'de
-kurulacak. Ayrıntı `docs/PLAN.md` içinde.
+### Full browser build & AppImage packaging
 
-## Lisans
+Requires Rust stable (`2024` edition) and Linux development headers for GTK3, NSS, ALSA, X11/XCB, xkbcommon, GBM, OpenGL/Mesa, and DRM (see [docs/PACKAGING.md](docs/PACKAGING.md) for distro package lists).
 
-MIT.
+Set `CEF_PATH` to a persistent directory so Chromium/CEF is downloaded once and cached:
+
+```sh
+export CEF_PATH="$HOME/.cache/rastium-cef"
+CARGO_BUILD_JOBS=2 cargo build --release --locked -p rastium-app -p rastium-cli
+RASTIUM_VERSION=0.7.0 packaging/linux/build-appimage.sh --strip-cef
+```
+
+The resulting AppImage is written to `dist/Rustium-0.7.0-x86_64.AppImage`.
+
+---
+
+## Platform Roadmap
+
+- **Linux (`x86_64`)**: Supported now via AppImage and source builds.
+- **Windows (`x86_64`)**: Coming soon.
+
+---
+
+## License
+
+Licensed under the MIT License ([LICENSE](LICENSE)). Redistributed AppImage packages bundle Chromium / CEF third-party BSD-3-Clause notices and `CREDITS.html` inside `LICENSES/` (`LICENSES/CEF-BSD-3-Clause.txt`, `LICENSES/Chromium-BSD-3-Clause.txt`).

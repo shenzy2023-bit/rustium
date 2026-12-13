@@ -1,0 +1,428 @@
+{
+  ".github/workflows/ci.yml": {
+    "mtime": 1797158440.5846145,
+    "seen": 1797166127.391987,
+    "ast_hash": "b4a3c84e3b2f22dc9f5da76c3a387b1d",
+    "semantic_hash": ""
+  },
+  ".github/workflows/release.yml": {
+    "mtime": 1797168117.4331279,
+    "seen": 1797168264.237145,
+    "ast_hash": "da09d70959b6a4b8ccff5d578cfdb320",
+    "semantic_hash": ""
+  },
+  "Cargo.toml": {
+    "mtime": 1797182246.058107,
+    "seen": 1797187697.9926856,
+    "ast_hash": "673b43992c5d95a2a6cceb432ea3341b",
+    "semantic_hash": ""
+  },
+  "crates/rastium-adblock/Cargo.toml": {
+    "mtime": 1797158440.6506288,
+    "seen": 1797166127.3919952,
+    "ast_hash": "85e846952f607b439abe67a75bc627ee",
+    "semantic_hash": ""
+  },
+  "crates/rastium-adblock/src/engine.rs": {
+    "mtime": 1797174355.117545,
+    "seen": 1797175214.8403552,
+    "ast_hash": "5e038c75e748efc5fda373139f60610e",
+    "semantic_hash": ""
+  },
+  "crates/rastium-adblock/src/lib.rs": {
+    "mtime": 1797174329.5423577,
+    "seen": 1797175214.840356,
+    "ast_hash": "ac22b633ceca2d7fb837b07cac067f22",
+    "semantic_hash": ""
+  },
+  "crates/rastium-adblock/src/lists.rs": {
+    "mtime": 1797169225.0392954,
+    "seen": 1797169822.471397,
+    "ast_hash": "a4afb0c0bc4f23d7b7880b7bee4c7de6",
+    "semantic_hash": ""
+  },
+  "crates/rastium-adblock/tests/engine.rs": {
+    "mtime": 1797174355.1495464,
+    "seen": 1797175214.8403583,
+    "ast_hash": "2be85f61b8776f8d6921b3bc7b91b6e7",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/Cargo.toml": {
+    "mtime": 1797181603.6212192,
+    "seen": 1797187697.9926925,
+    "ast_hash": "9bce4b0a748ed86dd019f3f9089640c1",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/bin/rastium_helper.rs": {
+    "mtime": 1797158440.6005948,
+    "seen": 1797166127.3920004,
+    "ast_hash": "e6d9d7c39ee69ead0f770e1f7faabb63",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/main.rs": {
+    "mtime": 1797179369.4694107,
+    "seen": 1797179797.736106,
+    "ast_hash": "788e175c83b835ba86a6fb9d126da8ae",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/panel.rs": {
+    "mtime": 1797172906.9153173,
+    "seen": 1797173649.0862908,
+    "ast_hash": "cd3ad6bebbb0a7c0132bcbbefdc3cd03",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/ui.rs": {
+    "mtime": 1797187661.9416423,
+    "seen": 1797187697.992704,
+    "ast_hash": "66efd91058fd5f74eb39fea0bb455d2a",
+    "semantic_hash": ""
+  },
+  "crates/rastium-cli/Cargo.toml": {
+    "mtime": 1797158440.6492689,
+    "seen": 1797166127.3920035,
+    "ast_hash": "59c1334fe40ddf3536afd3d50241a541",
+    "semantic_hash": ""
+  },
+  "crates/rastium-cli/src/main.rs": {
+    "mtime": 1797158440.60769,
+    "seen": 1797166127.3920043,
+    "ast_hash": "b4e30493aa884c33ef82f33a65346585",
+    "semantic_hash": ""
+  },
+  "crates/rastium-core/Cargo.toml": {
+    "mtime": 1797158440.6504629,
+    "seen": 1797166127.3920052,
+    "ast_hash": "951440a4363e5891646bbaf4371e1cc2",
+    "semantic_hash": ""
+  },
+  "crates/rastium-core/src/config.rs": {
+    "mtime": 1797180161.1061788,
+    "seen": 1797180477.685219,
+    "ast_hash": "6a51c410f4c0ccea86030504d8569853",
+    "semantic_hash": ""
+  },
+  "crates/rastium-core/src/engine.rs": {
+    "mtime": 1797158440.6115181,
+    "seen": 1797166127.3920064,
+    "ast_hash": "71d0c62c3b7031440f13472308a21a73",
+    "semantic_hash": ""
+  },
+  "crates/rastium-core/src/lib.rs": {
+    "mtime": 1797176364.6177871,
+    "seen": 1797176854.1628397,
+    "ast_hash": "a1d4de8acfafd91e770d1695b99310a9",
+    "semantic_hash": ""
+  },
+  "crates/rastium-core/src/memory.rs": {
+    "mtime": 1797170189.0270703,
+    "seen": 1797170847.1596673,
+    "ast_hash": "c8d5ec8da0b9af9c6792f6cf684c3c39",
+    "semantic_hash": ""
+  },
+  "crates/rastium-core/src/tab.rs": {
+    "mtime": 1797170179.4376245,
+    "seen": 1797170847.159668,
+    "ast_hash": "bd471935f716800efdd1995696f6b4c7",
+    "semantic_hash": ""
+  },
+  "crates/rastium-store/Cargo.toml": {
+    "mtime": 1797158440.6505673,
+    "seen": 1797166127.3920095,
+    "ast_hash": "b6079d7769072e86539fc8752cf46345",
+    "semantic_hash": ""
+  },
+  "crates/rastium-store/src/bookmarks.rs": {
+    "mtime": 1797167891.9347725,
+    "seen": 1797168264.2371662,
+    "ast_hash": "51842b65428007f336d71a95dc290442",
+    "semantic_hash": ""
+  },
+  "crates/rastium-store/src/error.rs": {
+    "mtime": 1797158440.619704,
+    "seen": 1797166127.3920107,
+    "ast_hash": "6de42c9ac28d2691899c813e820c23cc",
+    "semantic_hash": ""
+  },
+  "crates/rastium-store/src/history.rs": {
+    "mtime": 1797167617.348163,
+    "seen": 1797168264.2371678,
+    "ast_hash": "e38f4dd7c3d8ae60319166e20164979a",
+    "semantic_hash": ""
+  },
+  "crates/rastium-store/src/lib.rs": {
+    "mtime": 1797181858.7140846,
+    "seen": 1797187697.992717,
+    "ast_hash": "cc9b643d29e62a6bd3f5ad8dad8a06ef",
+    "semantic_hash": ""
+  },
+  "crates/rastium-store/src/migrations.rs": {
+    "mtime": 1797181812.82195,
+    "seen": 1797187697.9927177,
+    "ast_hash": "d68508568a44e27e2e0ab5afcf92c632",
+    "semantic_hash": ""
+  },
+  "crates/rastium-store/src/session.rs": {
+    "mtime": 1797158440.6256952,
+    "seen": 1797166127.3920138,
+    "ast_hash": "1a69cbbf094b7d950e68143c7e2eb903",
+    "semantic_hash": ""
+  },
+  "packaging/flatpak/org.rastium.Browser.yml": {
+    "mtime": 1797158440.637043,
+    "seen": 1797166127.3920145,
+    "ast_hash": "654abf19156ace37296fec6451f5e471",
+    "semantic_hash": ""
+  },
+  "packaging/linux/AppRun": {
+    "mtime": 1797168117.4111269,
+    "seen": 1797168264.2371721,
+    "ast_hash": "8998d04475296691a5b316a7c88a133a",
+    "semantic_hash": ""
+  },
+  "packaging/linux/build-appimage.sh": {
+    "mtime": 1797187646.0279,
+    "seen": 1797187697.9927237,
+    "ast_hash": "4df0871e5649cab17b88e2df72e0ed16",
+    "semantic_hash": ""
+  },
+  "scripts/bench-compare.sh": {
+    "mtime": 1797176333.057393,
+    "seen": 1797176854.1628592,
+    "ast_hash": "7df73825825e9361b024945caa9a87c4",
+    "semantic_hash": ""
+  },
+  "scripts/bench-ram.sh": {
+    "mtime": 1797158440.6451252,
+    "seen": 1797166127.3920174,
+    "ast_hash": "16656ae7606cfc1e462ea5decacd0f36",
+    "semantic_hash": ""
+  },
+  "scripts/fetch-easylist.sh": {
+    "mtime": 1797169740.7422287,
+    "seen": 1797169822.471421,
+    "ast_hash": "00735486629ae5b031eb4be6e60478de",
+    "semantic_hash": ""
+  },
+  "README.md": {
+    "mtime": 1797168153.0277627,
+    "seen": 1797168264.2371824,
+    "ast_hash": "922776e83a054ae8efce4a8e128b0e58",
+    "semantic_hash": ""
+  },
+  "docs/ADR-005-CEF-EMBEDDING.md": {
+    "mtime": 1797168228.7567413,
+    "seen": 1797168264.2371833,
+    "ast_hash": "e8d530d4ab48bdcff5292265f152fb67",
+    "semantic_hash": ""
+  },
+  "docs/ARCHITECTURE.md": {
+    "mtime": 1797168228.7569268,
+    "seen": 1797168264.237184,
+    "ast_hash": "801163cf02961f6aaf6540b1a67efe55",
+    "semantic_hash": ""
+  },
+  "docs/CHROMIUM-RUST.md": {
+    "mtime": 1797168228.7571106,
+    "seen": 1797168264.237185,
+    "ast_hash": "7411d53983ef480457492ad7d89557e3",
+    "semantic_hash": ""
+  },
+  "docs/OSR-NOTES.md": {
+    "mtime": 1797168228.7571988,
+    "seen": 1797168264.2371857,
+    "ast_hash": "013a7cf1569a9b2e3577466b0faf2edf",
+    "semantic_hash": ""
+  },
+  "docs/PACKAGING.md": {
+    "mtime": 1797172219.8114119,
+    "seen": 1797172338.757477,
+    "ast_hash": "40eb6e5d5b9c2c78493063290198b4a1",
+    "semantic_hash": ""
+  },
+  "docs/PLAN.md": {
+    "mtime": 1797168228.7575228,
+    "seen": 1797168264.2371874,
+    "ast_hash": "5eb88b68313cece3e357e653beac8c55",
+    "semantic_hash": ""
+  },
+  "docs/RELEASE.md": {
+    "mtime": 1797168228.7576895,
+    "seen": 1797168264.237188,
+    "ast_hash": "cd8d721be4d463dca7423a16a6172b09",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/github.png": {
+    "mtime": 1797158912.3323362,
+    "seen": 1797166127.392025,
+    "ast_hash": "e601f21a0a0748bc9e2dc0e97771fed9",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/newtab.png": {
+    "mtime": 1797162756.333019,
+    "seen": 1797166127.392026,
+    "ast_hash": "b8a16a9877e8bcfd391c4142ef7cb990",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/panel.png": {
+    "mtime": 1797162756.3337991,
+    "seen": 1797166127.3920267,
+    "ast_hash": "f67a0e19abae5372b2ac1752b042d740",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/wikipedia.png": {
+    "mtime": 1797162756.3320913,
+    "seen": 1797166127.3920271,
+    "ast_hash": "361d0b1bba21a564d11e0559d7bf6702",
+    "semantic_hash": ""
+  },
+  "docs/screenshots/youtube.png": {
+    "mtime": 1797158912.3332098,
+    "seen": 1797166127.3920279,
+    "ast_hash": "c973dd6dd49f40486a4960812c56894e",
+    "semantic_hash": ""
+  },
+  "packaging/linux/rastium.svg": {
+    "mtime": 1797187646.0137331,
+    "seen": 1797187697.9927444,
+    "ast_hash": "25d8cbe9f64ccc24f2f80ac851ad0356",
+    "semantic_hash": ""
+  },
+  "AGENTS.md": {
+    "mtime": 1797182253.2274404,
+    "seen": 1797187697.992727,
+    "ast_hash": "297e8cf8f847216468417f07a7f3c08c",
+    "semantic_hash": ""
+  },
+  "LICENSES/CEF-BSD-3-Clause.txt": {
+    "mtime": 1797168125.1564827,
+    "seen": 1797168264.2371778,
+    "ast_hash": "1ec9c23a3f9de0271cba31a946ce3575",
+    "semantic_hash": ""
+  },
+  "LICENSES/Chromium-BSD-3-Clause.txt": {
+    "mtime": 1797168125.1584828,
+    "seen": 1797168264.2371786,
+    "ast_hash": "6200989eaca6a612de358bc311685e34",
+    "semantic_hash": ""
+  },
+  "LICENSES/MIT.txt": {
+    "mtime": 1797168125.1554825,
+    "seen": 1797168264.2371793,
+    "ast_hash": "638bd1780a07456922aacb0b424c15fa",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/app/adblock.rs": {
+    "mtime": 1797174739.7033992,
+    "seen": 1797175214.84036,
+    "ast_hash": "ff6db5fb2e9dfca1ba62d7d12e4e7121",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/app/handlers.rs": {
+    "mtime": 1797182188.8674455,
+    "seen": 1797187697.9926944,
+    "ast_hash": "d06b2217a59b9eabcf862a691996a17d",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/app/input.rs": {
+    "mtime": 1797180360.5194404,
+    "seen": 1797180477.6852062,
+    "ast_hash": "f69d36c31d7230a5d21b5d4635a5c27f",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/app/mod.rs": {
+    "mtime": 1797182188.8544447,
+    "seen": 1797187697.9926958,
+    "ast_hash": "f482d83010c47d6b1af8332ff23d857d",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/app/render.rs": {
+    "mtime": 1797181828.2836692,
+    "seen": 1797187697.9926968,
+    "ast_hash": "0bf6853822d60fb38b05c56081eba076",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/app/settings.rs": {
+    "mtime": 1797180229.5863593,
+    "seen": 1797180477.685209,
+    "ast_hash": "bc5288a03e95b28ea1759a4c819ea53a",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/app/storage.rs": {
+    "mtime": 1797182036.1683393,
+    "seen": 1797187697.9926994,
+    "ast_hash": "2136c1d9564e4be1fa0eda8b712cbac6",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/app/tabs.rs": {
+    "mtime": 1797187661.9476426,
+    "seen": 1797187697.9927,
+    "ast_hash": "4facdd12b097ac0bdb520d4b3e92854c",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/settings_dialog.rs": {
+    "mtime": 1797182177.1939023,
+    "seen": 1797187697.9927032,
+    "ast_hash": "6d67aaacdc930de62db77752038ed8b1",
+    "semantic_hash": ""
+  },
+  "crates/rastium-store/src/downloads.rs": {
+    "mtime": 1797172569.0716317,
+    "seen": 1797173649.0863028,
+    "ast_hash": "8bcb5229b2582a896bcfaf33e7a25cd1",
+    "semantic_hash": ""
+  },
+  "crates/rastium-store/src/site_prefs.rs": {
+    "mtime": 1797175172.3514907,
+    "seen": 1797175214.8403866,
+    "ast_hash": "77947077b3b31e38f1b851bea2783637",
+    "semantic_hash": ""
+  },
+  "crates/rastium-app/src/app/shield.rs": {
+    "mtime": 1797174578.425912,
+    "seen": 1797175214.8403661,
+    "ast_hash": "4956bed55b7fab6df1ece701bb863b09",
+    "semantic_hash": ""
+  },
+  "crates/rastium-core/src/https.rs": {
+    "mtime": 1797174401.800712,
+    "seen": 1797175214.8403769,
+    "ast_hash": "eda9981b4238eedf8309fa1f2a38ada0",
+    "semantic_hash": ""
+  },
+  "crates/rastium-core/src/privacy.rs": {
+    "mtime": 1797176378.2174902,
+    "seen": 1797176854.1628463,
+    "ast_hash": "6ce16b97ff7d291e2406d36f5aff74a5",
+    "semantic_hash": ""
+  },
+  "docs/superpowers/specs/2026-12-13-rustium-hybrid-engine-design.md": {
+    "mtime": 1797178028.712137,
+    "seen": 1797179797.736141,
+    "ast_hash": "287b8b13badb3b5263117bb1817c9d06",
+    "semantic_hash": ""
+  },
+  "crates/rastium-store/src/permissions.rs": {
+    "mtime": 1797181877.53296,
+    "seen": 1797187697.9927192,
+    "ast_hash": "de3ba1c73f19166d00bb27f9a116d1dd",
+    "semantic_hash": ""
+  },
+  "docs/logo.png": {
+    "mtime": 1797187645.9298954,
+    "seen": 1797187697.9927375,
+    "ast_hash": "33d9f27a4c5fe89a3018329dc1b35807",
+    "semantic_hash": ""
+  },
+  "packaging/linux/rastium-128.png": {
+    "mtime": 1797187646.0118992,
+    "seen": 1797187697.9927425,
+    "ast_hash": "fff6b797ce9e86c28cbf408465e2377a",
+    "semantic_hash": ""
+  },
+  "packaging/linux/rastium.png": {
+    "mtime": 1797187645.9868982,
+    "seen": 1797187697.9927437,
+    "ast_hash": "49d9c800e1629f17816fc8d319da2201",
+    "semantic_hash": ""
+  }
+}

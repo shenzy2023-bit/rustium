@@ -6,7 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use rastium_adblock::load_cached_from;
-use rastium_adblock::{FilterEngine, ResourceKind, load_cached, save_cached_to};
+use rastium_adblock::{
+    EASYLIST_FILE_NAME, EASYPRIVACY_FILE_NAME, ENGINE_DAT_FILE_NAME, FilterEngine, ResourceKind,
+    load_cached, save_cached_to, save_list_to,
+};
 
 static SAYAC: AtomicU32 = AtomicU32::new(0);
 
@@ -228,5 +231,244 @@ fn easylist_bicimli_liste_yuklenir() {
             .cosmetic_selectors("https://reklam.test")
             .iter()
             .any(|s| s == ".banner")
+    );
+}
+
+#[test]
+fn serilestirilmis_motor_geri_yuklenir() {
+    let engine = motor(&[
+        "||reklam.test^",
+        "example.com##.reklam",
+        "||tracker.test^$third-party",
+    ]);
+    assert_eq!(engine.rule_count(), 3);
+
+    let bytes = engine.serialize();
+    assert_eq!(&bytes[..8], b"RSTMADB1", "imza yazilmali");
+    assert_eq!(
+        u64::from_le_bytes(bytes[8..16].try_into().unwrap()),
+        3,
+        "kural sayisi baslikta tasinmali"
+    );
+
+    let geri = FilterEngine::from_serialized(&bytes).expect("cozulmeli");
+
+    // Kural sayisi basliktan, davranis ise govdeden gelir.
+    assert_eq!(geri.rule_count(), 3);
+    assert_eq!(geri.blocked_count(), 0, "sayaclar sifirdan baslar");
+    assert!(geri.should_block("https://reklam.test/a.js", None, ResourceKind::Script));
+    assert!(geri.should_block(
+        "https://tracker.test/t.gif",
+        Some("https://site.test"),
+        ResourceKind::Image
+    ));
+    assert!(!geri.should_block("https://temiz.test/x", None, ResourceKind::Script));
+    assert_eq!(geri.blocked_count(), 2);
+
+    // Kozmetik kurallar da govdede korunmali.
+    assert!(
+        geri.cosmetic_selectors("https://example.com")
+            .iter()
+            .any(|s| s == ".reklam"),
+        "kozmetik secici kaybolmamali"
+    );
+
+    // Yeni ornek bagimsiz calismali (paylasilan durum yok).
+    assert_eq!(engine.blocked_count(), 0);
+}
+
+#[test]
+fn gecersiz_engine_dat_basligi_hata_verir() {
+    let hata = FilterEngine::from_serialized(b"").unwrap_err();
+    assert!(matches!(
+        hata,
+        rastium_adblock::AdblockError::Deserialization(_)
+    ));
+
+    // 16 bayttan kisa tampon baslik sayilmaz.
+    let hata = FilterEngine::from_serialized(b"RSTMADB1").unwrap_err();
+    assert!(matches!(
+        hata,
+        rastium_adblock::AdblockError::Deserialization(_)
+    ));
+
+    // Imza yanlis, govde onemsiz.
+    let mut bozuk = vec![0u8; 32];
+    bozuk[..8].copy_from_slice(b"YANLIS!!");
+    let hata = FilterEngine::from_serialized(&bozuk).unwrap_err();
+    assert!(matches!(
+        hata,
+        rastium_adblock::AdblockError::Deserialization(_)
+    ));
+    assert!(hata.to_string().contains("geçersiz başlık"));
+}
+
+#[test]
+fn onbellek_engine_dat_olusturur_ve_kullanir() {
+    let dir = GeciciDizin::yeni();
+    let dat = dir.path().join(ENGINE_DAT_FILE_NAME);
+    let liste = "! baslik\n||reklam.test^\nreklam.test##.banner\n";
+
+    save_cached_to(dir.path(), liste).unwrap();
+    assert!(!dat.exists(), "liste yazmak eski motoru siler");
+
+    // Ilk yukleme: listelerden derlenir ve engine.dat yazilir.
+    let engine = load_cached_from(dir.path())
+        .unwrap()
+        .expect("onbellek yuklenmeli");
+    assert_eq!(engine.rule_count(), 2);
+    assert!(dat.exists(), "ilk yukleme engine.dat yaratmali");
+
+    // Ikinci yukleme dogrudan ikili onbellekten gelmeli: liste silinse bile
+    // motor ayakta kalmali, yani .txt yeniden okunmamis olur.
+    std::fs::remove_file(dir.path().join(EASYLIST_FILE_NAME)).unwrap();
+    let engine = load_cached_from(dir.path())
+        .unwrap()
+        .expect("engine.dat tek basina yeterli");
+    assert_eq!(engine.rule_count(), 2);
+    assert!(engine.should_block("https://reklam.test/a.js", None, ResourceKind::Script));
+    assert!(
+        engine
+            .cosmetic_selectors("https://reklam.test")
+            .iter()
+            .any(|s| s == ".banner")
+    );
+}
+
+#[test]
+fn bozuk_engine_dat_listeden_yeniden_derlenir() {
+    let dir = GeciciDizin::yeni();
+    let dat = dir.path().join(ENGINE_DAT_FILE_NAME);
+    let liste = "! baslik\n||reklam.test^\n";
+
+    save_cached_to(dir.path(), liste).unwrap();
+    // Liste yazildiktan SONRA bozuk onbellek yaz: taze gorunur ama cozulemez.
+    // Kisa bekleme, dosya sistemi zaman damgasi cozunurlugune karsi guvenli taraf.
+    std::thread::sleep(std::time::Duration::from_millis(10));
+    std::fs::write(&dat, b"bu bir engine.dat degil").unwrap();
+    assert!(rastium_adblock::lists::is_engine_dat_fresh(dir.path()));
+
+    let engine = load_cached_from(dir.path())
+        .unwrap()
+        .expect("listeden yeniden derlenmeli");
+    assert_eq!(engine.rule_count(), 1);
+    assert!(engine.should_block("https://reklam.test/a.js", None, ResourceKind::Script));
+
+    // Onbellek onarilmis olmali: gecerli imza ve ikinci yukleme .txt olmadan calisir.
+    let onarilmis = std::fs::read(&dat).unwrap();
+    assert_eq!(&onarilmis[..8], b"RSTMADB1", "engine.dat onarilmali");
+
+    std::fs::remove_file(dir.path().join(EASYLIST_FILE_NAME)).unwrap();
+    let engine = load_cached_from(dir.path())
+        .unwrap()
+        .expect("onarilmis onbellek kullanilmali");
+    assert_eq!(engine.rule_count(), 1);
+}
+
+#[test]
+fn cok_listeli_yukleme_iki_listenin_kuralini_uygular() {
+    let dir = GeciciDizin::yeni();
+
+    save_list_to(
+        dir.path(),
+        EASYLIST_FILE_NAME,
+        "! EasyList\n||reklam.test^\n",
+    )
+    .unwrap();
+    save_list_to(
+        dir.path(),
+        EASYPRIVACY_FILE_NAME,
+        "! EasyPrivacy\n||tracker.test^$third-party\n",
+    )
+    .unwrap();
+
+    let engine = load_cached_from(dir.path())
+        .unwrap()
+        .expect("iki liste birlikte yuklenmeli");
+    assert_eq!(engine.rule_count(), 2);
+
+    assert!(engine.should_block("https://reklam.test/a.js", None, ResourceKind::Script));
+    assert!(engine.should_block(
+        "https://tracker.test/t.gif",
+        Some("https://site.test"),
+        ResourceKind::Image
+    ));
+    assert!(!engine.should_block("https://temiz.test/x", None, ResourceKind::Script));
+
+    // Diskteki listeler, motorun ikili onbellegi ve tazelik kontrolu tutarli.
+    assert!(dir.path().join(ENGINE_DAT_FILE_NAME).exists());
+    assert!(rastium_adblock::lists::is_engine_dat_fresh(dir.path()));
+}
+
+#[test]
+fn genel_sinif_ve_kimlik_secicileri_bulunur() {
+    let engine = motor(&["##.ad-box", "###promo-top"]);
+    let plan = engine.cosmetic_plan("https://site.test");
+
+    // Ayni sinif ve kimlik birden fazla kez bildiriliyor: cikti tekrarsiz olmali.
+    let seciciler = engine.hidden_class_id_selectors(
+        &["ad-box", "normal", "ad-box"],
+        &["promo-top", "promo-top"],
+        &plan.exceptions,
+    );
+
+    assert!(
+        seciciler.iter().any(|s| s == ".ad-box"),
+        "beklenen .ad-box, gelen: {seciciler:?}"
+    );
+    assert!(
+        seciciler.iter().any(|s| s == "#promo-top"),
+        "beklenen #promo-top, gelen: {seciciler:?}"
+    );
+    assert!(
+        !seciciler.iter().any(|s| s == ".normal"),
+        "eslesmeyen sinif donmemeli, gelen: {seciciler:?}"
+    );
+
+    // Sirali ve tekrarsiz: siralanmis+tekillestirilmis kopyayla ayni olmali.
+    let mut beklenen = seciciler.clone();
+    beklenen.sort();
+    beklenen.dedup();
+    assert_eq!(seciciler, beklenen, "cikti sirali ve tekrarsiz olmali");
+
+    let mut gorulen = seciciler.clone();
+    gorulen.dedup();
+    assert_eq!(
+        gorulen.len(),
+        seciciler.len(),
+        "tekrar eden secici olmamali: {seciciler:?}"
+    );
+}
+
+#[test]
+fn kozmetik_istisna_ve_generichide_uygulanir() {
+    let engine = motor(&[
+        "##.ad-box",
+        "example.com#@#.ad-box",
+        "@@||clean.test^$generichide",
+    ]);
+
+    // Alan adina ozel #@# istisnasi genel kurali devre disi birakir.
+    let plan = engine.cosmetic_plan("https://example.com");
+    let seciciler = engine.hidden_class_id_selectors(&["ad-box"], &[] as &[&str], &plan.exceptions);
+    assert!(
+        seciciler.is_empty(),
+        "istisna nedeniyle secici donmemeli, gelen: {seciciler:?}"
+    );
+
+    // $generichide istisnasi bayragi kaldirir.
+    let plan = engine.cosmetic_plan("https://clean.test");
+    assert!(plan.generichide, "clean.test icin generichide true olmali");
+
+    // Istisnasi olmayan sitede ayni kural hala gecerli.
+    let plan = engine.cosmetic_plan("https://baska.test");
+    assert!(
+        !plan.generichide,
+        "generichide yalnizca istisnali sitede olmali"
+    );
+    let seciciler = engine.hidden_class_id_selectors(&["ad-box"], &[] as &[&str], &plan.exceptions);
+    assert!(
+        seciciler.iter().any(|s| s == ".ad-box"),
+        "genel kural uygulanmali, gelen: {seciciler:?}"
     );
 }

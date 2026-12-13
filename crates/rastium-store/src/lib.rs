@@ -8,10 +8,13 @@
 #![forbid(unsafe_code)]
 
 pub mod bookmarks;
+pub mod downloads;
 pub mod error;
 pub mod history;
 pub mod migrations;
+pub mod permissions;
 pub mod session;
+pub mod site_prefs;
 
 use std::fs;
 use std::path::Path;
@@ -19,8 +22,10 @@ use std::path::Path;
 use rusqlite::Connection;
 
 pub use bookmarks::Bookmark;
+pub use downloads::DownloadRecord;
 pub use error::{Result, StoreError};
 pub use history::HistoryEntry;
+pub use permissions::{PermissionDecision, PermissionKind, SitePermission};
 pub use session::TabState;
 
 /// Açık bir depolama bağlantısı.

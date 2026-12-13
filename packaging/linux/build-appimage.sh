@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Rastium — Linux AppImage paketleyici.
+# Rustium — Linux AppImage paketleyici.
 #
 # Girdi : target/release/{rastium,rastium_helper} ve cef-dll-sys'in indirdiği CEF
 #         dağıtımı (libcef.so, *.pak, icudtl.dat, locales/, ...).
-# Çıktı : dist/Rastium-<sürüm>-<mimari>.AppImage
+# Çıktı : dist/Rustium-<sürüm>-<mimari>.AppImage
 #
 # Bu betik DERLEME YAPMAZ. Sıra:
 #   CEF_PATH="${XDG_CACHE_HOME:-$HOME/.cache}/rastium-cef" \
@@ -13,7 +13,7 @@
 # Seçenekler:
 #   --download-only    Yalnızca appimagetool'u indirip çıkar, sonra çık.
 #   --strip-cef        libcef.so ve yardımcı .so dosyalarını strip et.
-#   --appdir <dizin>   AppDir hedefi (varsayılan: target/rastium-appimage/Rastium.AppDir).
+#   --appdir <dizin>   AppDir hedefi (varsayılan: target/rastium-appimage/Rustium.AppDir).
 #   --output <dosya>   AppImage çıktı yolu.
 #   -h, --help         Bu yardımı göster.
 #
@@ -65,7 +65,7 @@ target_dir="${CARGO_TARGET_DIR:-$repo_root/target}"
 release_dir="$target_dir/release"
 dist_dir="${RASTIUM_DIST_DIR:-$repo_root/dist}"
 if [[ -z "$appdir" ]]; then
-  appdir="$target_dir/rastium-appimage/Rastium.AppDir"
+  appdir="$target_dir/rastium-appimage/Rustium.AppDir"
 fi
 
 tool_cache="${XDG_CACHE_HOME:-$HOME/.cache}/rastium-tools"
@@ -254,19 +254,22 @@ install -m 0644 "$script_path/rastium.desktop" "$appdir/usr/share/applications/r
 install -m 0644 "$script_path/rastium.svg" "$appdir/rastium.svg"
 install -m 0644 "$script_path/rastium.svg" "$appdir/usr/share/icons/hicolor/scalable/apps/rastium.svg"
 
-# .DirIcon PNG olmalı: appimagetool SVG'yi kabul ediyor ama ERROR olarak
-# işaretliyor ve sonraki sürümlerde reddedecek. Dönüştürücü varsa 256x256
-# PNG üretiyoruz; yoksa SVG'ye düşüp uyarı bırakıyoruz.
-png_converter="$(command -v rsvg-convert || command -v magick || command -v convert || true)"
-if [[ -n "$png_converter" ]]; then
-  case "$(basename "$png_converter")" in
-    rsvg-convert)
-      "$png_converter" -w 256 -h 256 "$script_path/rastium.svg" -o "$appdir/rastium.png" ;;
-    magick|convert)
-      "$png_converter" -background none -density 96 "$script_path/rastium.svg" -resize 256x256 "$appdir/rastium.png" ;;
-    *)
-      "$png_converter" -w 256 -h 256 -o "$appdir/rastium.png" "$script_path/rastium.svg" ;;
-  esac
+# .DirIcon PNG olmalı: depoda hazır 256x256 PNG varsa doğrudan kopyala;
+# yoksa SVG'den dönüştürücü (rsvg-convert / ImageMagick) ile üret.
+if [[ -s "$script_path/rastium.png" ]]; then
+  install -m 0644 "$script_path/rastium.png" "$appdir/rastium.png"
+else
+  png_converter="$(command -v rsvg-convert || command -v magick || command -v convert || true)"
+  if [[ -n "$png_converter" ]]; then
+    case "$(basename "$png_converter")" in
+      rsvg-convert)
+        "$png_converter" -w 256 -h 256 "$script_path/rastium.svg" -o "$appdir/rastium.png" ;;
+      magick|convert)
+        "$png_converter" -background none -density 96 "$script_path/rastium.svg" -resize 256x256 "$appdir/rastium.png" ;;
+      *)
+        "$png_converter" -w 256 -h 256 -o "$appdir/rastium.png" "$script_path/rastium.svg" ;;
+    esac
+  fi
 fi
 
 if [[ -s "$appdir/rastium.png" ]]; then
@@ -303,13 +306,27 @@ version="${version#v}"
 
 if [[ -z "$output" ]]; then
   mkdir -p "$dist_dir"
-  output="$dist_dir/Rastium-$version-$arch.AppImage"
+  output="$dist_dir/Rustium-$version-$arch.AppImage"
+fi
+
+runtime_file="$tool_cache/runtime-$arch"
+if [[ ! -s "$runtime_file" ]]; then
+  runtime_url="${APPIMAGE_RUNTIME_URL:-https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-$arch}"
+  log "type2 runtime indiriliyor: $runtime_url"
+  curl -fL --retry 3 --connect-timeout 20 -o "$runtime_file.part" "$runtime_url" \
+    && mv -f "$runtime_file.part" "$runtime_file" \
+    || rm -f "$runtime_file.part"
+fi
+
+extra_args=()
+if [[ -s "$runtime_file" ]]; then
+  extra_args+=(--runtime-file "$runtime_file")
 fi
 
 log "AppImage üretiliyor: $output"
 # --no-appstream: AppStream metainfo henüz yok (bkz. docs/PACKAGING.md).
 # --comp zstd: gzip'e göre belirgin küçük dosya.
-ARCH="$arch" "$appimagetool_dir/AppRun" --no-appstream --comp zstd "$appdir" "$output"
+ARCH="$arch" "$appimagetool_dir/AppRun" "${extra_args[@]}" --no-appstream --comp zstd "$appdir" "$output"
 
 [[ -s "$output" ]] || die "AppImage üretilemedi: $output"
 chmod 0755 "$output"

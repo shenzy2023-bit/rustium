@@ -58,6 +58,18 @@ impl Store {
             > 0)
     }
 
+    /// Adres yer imlerinde kayıtlı mı?
+    ///
+    /// Tek satırlık varlık sorgusu: yıldız düğmesi her adres değişiminde
+    /// bunu çağırdığı için satırları çekmek gereksiz maliyet olurdu.
+    pub fn is_bookmarked(&self, url: &str) -> Result<bool> {
+        Ok(self.conn().query_row(
+            "SELECT EXISTS(SELECT 1 FROM bookmarks WHERE url = ?1)",
+            [url],
+            |row| row.get(0),
+        )?)
+    }
+
     /// Yer imlerini klasör adına göre, sonra unvana göre sıralı döndürür.
     ///
     /// `folder` `None` ise tüm klasörler gelir.
@@ -138,6 +150,32 @@ mod tests {
         assert!(depo.remove_bookmark("https://ornek.test/").unwrap());
         assert!(!depo.remove_bookmark("https://ornek.test/").unwrap());
         assert!(depo.bookmarks(None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn yer_imi_varlik_sorgusu() {
+        let depo = depo();
+        assert!(
+            !depo.is_bookmarked("https://ornek.test/").unwrap(),
+            "boş depoda adres yer imli olmamalı"
+        );
+
+        depo.add_bookmark("https://ornek.test/", "Örnek", "", 1)
+            .unwrap();
+        assert!(
+            depo.is_bookmarked("https://ornek.test/").unwrap(),
+            "eklenen adres yer imli olmalı"
+        );
+        assert!(
+            !depo.is_bookmarked("https://baska.test/").unwrap(),
+            "başka adres yer imli olmamalı"
+        );
+
+        assert!(depo.remove_bookmark("https://ornek.test/").unwrap());
+        assert!(
+            !depo.is_bookmarked("https://ornek.test/").unwrap(),
+            "silinen adres artık yer imli olmamalı"
+        );
     }
 
     #[test]

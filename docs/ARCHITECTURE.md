@@ -1,4 +1,4 @@
-# Rastium — Mimari
+# Rustium — Mimari
 
 ## 1. Crate grafiği
 

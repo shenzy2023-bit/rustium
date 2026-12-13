@@ -1,4 +1,4 @@
-# Rastium — Yol Haritası
+# Rustium — Yol Haritası
 
 > Sürüm: 0.0.1 (Faz 0) · Tarih: 12 Aralık 2026
 
@@ -72,7 +72,7 @@ Bütçe $20; kalan ~$6 hata ayıklama payı.
 
 ## 5. Ölçülebilir hedefler
 
-| Metrik | Chrome (ölçüm) | Rastium hedefi |
+| Metrik | Chrome (ölçüm) | Rustium hedefi |
 |---|---|---|
 | Boş pencere (tek süreç ağacı) | 427 MB | **≤ 320 MB** |
 | Tek sayfa (Wikipedia) | 498 MB | **≤ 400 MB** |
@@ -80,7 +80,7 @@ Bütçe $20; kalan ~$6 hata ayıklama payı.
 | 8 saat çökme | — | **0** |
 | Soğuk açılış | ~1,5 s | ≤ 2 s |
 
-Ölçüm yöntemi: `rastium-mem <pid>` (PSS, süreç ağacı toplamı) — Chrome ve Rastium
+Ölçüm yöntemi: `rastium-mem <pid>` (PSS, süreç ağacı toplamı) — Chrome ve Rustium
 için aynı araç. Ölçüm betiği M3'te `scripts/bench-ram.sh` olarak eklenecek.
 
 ## 6. Teknik riskler
@@ -98,9 +98,9 @@ için aynı araç. Ölçüm betiği M3'te `scripts/bench-ram.sh` olarak eklenece
 
 - CEF/Chromium: BSD-3 ve üçüncü taraf lisansları; dağıtımda `LICENSES` ve
   bildirimler zorunlu.
-- H.264/AAC ve Widevine: Rastium ile gelmez. Netflix/Exxen gibi servisler
+- H.264/AAC ve Widevine: Rustium ile gelmez. Netflix/Exxen gibi servisler
   çalışmaz; bunun için ticari lisans gerekir.
-- Marka: "Chromium" ve "Chrome" adları kullanılmaz; Rastium bağımsız projedir.
+- Marka: "Chromium" ve "Chrome" adları kullanılmaz; Rustium bağımsız projedir.
 
 ## 8. Gereksinimler (Faz 1)
 

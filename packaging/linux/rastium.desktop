@@ -1,11 +1,11 @@
-# Rastium masaüstü girişi.
+# Rustium masaüstü girişi.
 #
 # Exec: uygulama URL'leri yalnızca --url=<adres> biçiminde okur
 # (crates/rastium-app/src/app.rs); çıplak URL argümanı yok sayılır.
 [Desktop Entry]
 Type=Application
 Version=1.5
-Name=Rastium
+Name=Rustium
 GenericName=Web Browser
 GenericName[tr]=Web Tarayıcısı
 Comment=Chromium tabanlı, hafif masaüstü tarayıcı

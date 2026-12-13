@@ -1,5 +1,5 @@
 #!/bin/sh
-# Rastium — AppImage giriş noktası (AppRun).
+# Rustium — AppImage giriş noktası (AppRun).
 #
 # appimagetool bu dosyayı AppImage köküne koyar. AppImage runtime'ı çalıştırırken
 # APPDIR'i mount edilen dizine ayarlar; AppRun doğrudan (AppImage dışında)
@@ -28,12 +28,12 @@ fi
 rastium_dir="$appdir/usr/lib/rastium"
 
 if [ ! -x "$rastium_dir/rastium" ]; then
-  printf 'Rastium: %s bulunamadı (bozuk paket?).\n' "$rastium_dir/rastium" >&2
+  printf 'Rustium: %s bulunamadı (bozuk paket?).\n' "$rastium_dir/rastium" >&2
   exit 1
 fi
 
 # CEF/libcef.so ve yardımcı .so dosyaları bu dizinden yüklenir.
 export LD_LIBRARY_PATH="$rastium_dir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}"
-export PERDE_APPDIR="$appdir"
+export RUSTIUM_APPDIR="$appdir"
 
 exec "$rastium_dir/rastium" "$@"

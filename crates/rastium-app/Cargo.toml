@@ -25,5 +25,9 @@ sandbox = ["cef/sandbox"]
 cef = { version = "158.1.1", default-features = false, features = ["resources"] }
 gtk = "0.19"
 gdkx11 = "0.19"
+# DMA-BUF (GPU OSR) yolunda paylaşımlı dokuyu eşlemek için.
+libc = "0.2"
 rastium-adblock.workspace = true
+rastium-core.workspace = true
 rastium-store.workspace = true
+serde_json.workspace = true

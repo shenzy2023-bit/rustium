@@ -130,7 +130,7 @@ jobs:
       - name: Özet
         run: |
           {
-            echo '## Rastium AppImage'
+            echo '## Rustium AppImage'
             echo
             echo '```'
             du -h dist/*.AppImage

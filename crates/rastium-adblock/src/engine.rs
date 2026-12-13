@@ -9,6 +9,12 @@ use adblock::request::{Request, RequestType};
 use crate::AdblockError;
 use crate::lists;
 
+/// İkili önbellek (`engine.dat`) başlığının imzası.
+///
+/// Dosya düzeni: imza (8 bayt) + kural sayısı (`u64`, küçük sonlu) + motorun
+/// kendi serileştirilmiş hâli.
+const DAT_MAGIC: &[u8; 8] = b"RSTMADB1";
+
 /// Bir ağ isteğinin kaynak türü.
 ///
 /// CEF tarafındaki `cef_resource_type_t` değerleri buraya eşlenir; adblock
@@ -80,6 +86,25 @@ pub struct FilterEngine {
     engine: AdblockEngine,
     rule_count: usize,
     blocked_count: AtomicU64,
+}
+
+/// Bir sayfa için kozmetik (görsel) filtreleme planı.
+///
+/// [`FilterEngine::cosmetic_plan`] tarafından üretilir ve doğrudan CEF
+/// tarafında CSS enjeksiyonuna çevrilir.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CosmeticPlan {
+    /// Sayfaya özel gizlenecek öğelerin CSS seçicileri (sıralı).
+    pub hide_selectors: Vec<String>,
+    /// Genel sınıf/kimlik kurallarına uygulanmayacak seçiciler.
+    ///
+    /// Doğrudan [`FilterEngine::hidden_class_id_selectors`] çağrısına
+    /// verilmelidir.
+    pub exceptions: std::collections::HashSet<String>,
+    /// `$generichide` istisnası var mı?
+    ///
+    /// True ise sayfa için genel sınıf/kimlik kuralları hiç sorgulanmamalıdır.
+    pub generichide: bool,
 }
 
 impl std::fmt::Debug for FilterEngine {
@@ -156,6 +181,91 @@ impl FilterEngine {
         let mut selectors: Vec<String> = resources.hide_selectors.into_iter().collect();
         selectors.sort();
         selectors
+    }
+
+    /// Sayfaya özel kozmetik plan: gizlenecek seçiciler, istisnalar ve
+    /// `generichide` bayrağı.
+    ///
+    /// Tek çağrıda hem alan adına özel seçicileri hem de genel kural sorgusunda
+    /// kullanılacak istisna kümesini verir. CEF tarafı `generichide` true ise
+    /// [`Self::hidden_class_id_selectors`] çağırmamalıdır. Seçici listesi
+    /// sıralıdır, böylece çıktı kararlı olur.
+    pub fn cosmetic_plan(&self, url: &str) -> CosmeticPlan {
+        let resources = self.engine.url_cosmetic_resources(url);
+
+        let mut hide_selectors: Vec<String> = resources.hide_selectors.into_iter().collect();
+        hide_selectors.sort();
+
+        CosmeticPlan {
+            hide_selectors,
+            exceptions: resources.exceptions,
+            generichide: resources.generichide,
+        }
+    }
+
+    /// Sayfada görülen sınıf/kimlik değerlerine karşılık gelen genel
+    /// gizleme seçicileri.
+    ///
+    /// Genel (`##.ad-box`) kurallar doğrudan dönmez; sayfadaki sınıf ve kimlik
+    /// listesi verildiğinde motor bunlarla eşleşen seçicileri üretir.
+    /// `exceptions` doğrudan [`Self::cosmetic_plan`] çıktısından gelmelidir.
+    /// Sonuç sıralanır ve tekrarlar ayıklanır: aynı sınıf birden fazla kez
+    /// bildirilse bile çıktıda tek kez görünür.
+    pub fn hidden_class_id_selectors<C, I>(
+        &self,
+        classes: &[C],
+        ids: &[I],
+        exceptions: &std::collections::HashSet<String>,
+    ) -> Vec<String>
+    where
+        C: AsRef<str>,
+        I: AsRef<str>,
+    {
+        let mut selectors =
+            self.engine
+                .hidden_class_id_selectors(classes.iter(), ids.iter(), exceptions);
+        selectors.sort();
+        selectors.dedup();
+        selectors
+    }
+
+    /// Motoru ikili biçime çevirir (disk önbelleği için).
+    ///
+    /// Başlık (`DAT_MAGIC` + kural sayısı) bizim, gövde adblock motorunun
+    /// kendi `serialize` çıktısıdır. Kural sayısı gövdeye gömülü olmadığı için
+    /// başlıkta taşınır.
+    pub fn serialize(&self) -> Vec<u8> {
+        let payload = self.engine.serialize();
+        let mut bytes = Vec::with_capacity(16 + payload.len());
+        bytes.extend_from_slice(DAT_MAGIC);
+        bytes.extend_from_slice(&(self.rule_count as u64).to_le_bytes());
+        bytes.extend_from_slice(&payload);
+        bytes
+    }
+
+    /// [`Self::serialize`] çıktısını motora geri çevirir.
+    ///
+    /// Başlık bozuk/eksikse `Deserialization` hatası döner; gövdeyi motor
+    /// ayrıştırır. Sayaçlar sıfırdan başlar, çünkü bunlar kalıcı değildir.
+    pub fn from_serialized(bytes: &[u8]) -> Result<Self, AdblockError> {
+        if bytes.len() < 16 || &bytes[..8] != DAT_MAGIC {
+            return Err(AdblockError::Deserialization("geçersiz başlık".into()));
+        }
+
+        let mut raw = [0u8; 8];
+        raw.copy_from_slice(&bytes[8..16]);
+        let rule_count = usize::try_from(u64::from_le_bytes(raw)).unwrap_or(usize::MAX);
+
+        let mut engine = AdblockEngine::default();
+        engine
+            .deserialize(&bytes[16..])
+            .map_err(|error| AdblockError::Deserialization(format!("{error:?}")))?;
+
+        Ok(Self {
+            engine,
+            rule_count,
+            blocked_count: AtomicU64::new(0),
+        })
     }
 
     /// Yüklenen kural satırı sayısı (yorum/boş satır/başlık hariç).

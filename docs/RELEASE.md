@@ -27,7 +27,7 @@ Kontrol:
 
 ## 3. Paketleme
 ```sh
-packaging/linux/build-appimage.sh            # dist/Rastium-<sürüm>-x86_64.AppImage
+packaging/linux/build-appimage.sh            # dist/Rustium-<sürüm>-x86_64.AppImage
 ```
 - [ ] AppImage çalıştırıldı, sayfa açıldı
 - [ ] `--appimage-extract` ile `usr/lib/rastium` içinde libcef.so + resources var
@@ -41,6 +41,6 @@ packaging/linux/build-appimage.sh            # dist/Rastium-<sürüm>-x86_64.App
 - İlk açılışta EasyList indirilir (ağ gerekir)
 
 ## 5. Sürüm notu taslağı
-> Rastium 0.1 — Chromium (CEF 158) motoru üzerinde Rust/GTK kabuk.
+> Rustium 0.1 — Chromium (CEF 158) motoru üzerinde Rust/GTK kabuk.
 > Sekmeler, oturum geri yükleme, reklam engelleme, sekme askıya alma.
 > Linux AppImage. Deneysel; hassas işler için kullanmayın.
