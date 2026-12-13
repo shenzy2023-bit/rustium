@@ -107,7 +107,7 @@ crates/
 
 ## Installation (Linux AppImage)
 
-Download `Rustium-0.7.0-x86_64.AppImage` (and optional `SHA256SUMS`) from the [GitHub Releases](https://github.com/shenzy2023-bit/rastium/releases) page:
+Download `Rustium-0.7.0-x86_64.AppImage` (and optional `SHA256SUMS`) from the [GitHub Releases](https://github.com/shenzy2023-bit/rustium/releases) page:
 
 ```sh
 sha256sum -c SHA256SUMS

@@ -20,7 +20,7 @@ version = "0.7.0"
 edition = "2024"
 license = "MIT"
 authors = ["Rastium contributors"]
-repository = "https://github.com/shenzy2023-bit/rastium"
+repository = "https://github.com/shenzy2023-bit/rustium"
 
 [workspace.dependencies]
 serde = { version = "1", features = ["derive"] }

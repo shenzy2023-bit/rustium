@@ -94,7 +94,7 @@ modules:
           - .archify
       # Release/Flathub için git kaynağı:
       # - type: git
-      #   url: https://github.com/shenzy2023-bit/rastium.git
+      #   url: https://github.com/shenzy2023-bit/rustium.git
       #   tag: v0.0.1
       # Cargo bağımlılıkları (flatpak-cargo-generator.py ile üretilir):
       # - cargo-sources.json
