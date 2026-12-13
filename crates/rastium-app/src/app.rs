@@ -283,6 +283,10 @@ thread_local! {
 
 /// CEF'in "iş var" bayrağı; CEF kendi iş parçacığından set edebilir.
 static PUMP_REQUESTED: AtomicBool = AtomicBool::new(true);
+/// Tanılama: saniyedeki OSR karesi.
+static PAINTS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+/// Aktif sekmenin hedef fps'i: boşta düşük, etkileşimde yükselir.
+static ACTIVE_FPS: std::sync::atomic::AtomicI32 = std::sync::atomic::AtomicI32::new(3);
 
 // ---------------------------------------------------------------- yardımcılar
 
@@ -328,15 +332,50 @@ fn schedule_pump(_delay_ms: i64) {
     PUMP_REQUESTED.store(true, Ordering::Relaxed);
 }
 
-/// Ana iş parçacığında CEF mesaj döngüsünü sürekli pompalayan zamanlayıcı.
+// CEF'in döngüsü içinden GTK olaylarını pompalar.
+wrap_task! {
+    struct GtkPump;
+
+    impl Task {
+        fn execute(&self) {
+            for _ in 0..2 {
+                let _ = gtk::main_iteration_do(false);
+            }
+            schedule_gtk_pump();
+        }
+    }
+}
+
+fn schedule_gtk_pump() {
+    let mut task = GtkPump::new();
+    post_delayed_task(ThreadId::UI, Some(&mut task), 16);
+}
+
 fn start_pump_timer() {
+    if use_cef_loop() {
+        return;
+    }
     // CEF'in dış mesaj pompası: her turda bir iş çevir. Yalnızca bayrak
     // geldiğinde pompalamak, sayfa yüklemesini 100 kat yavaşlatıyordu.
-    gtk::glib::timeout_add_local(std::time::Duration::from_millis(4), || {
-        let _ = PUMP_REQUESTED.swap(false, Ordering::Relaxed);
-        cef::do_message_loop_work();
+    // Boşta CPU yakmamak için: yalnızca CEF iş istediğinde pompala.
+    // Her turda koşulsuz çağırmak boşta %100 CPU'ya çıkıyordu.
+    let disabled = std::env::var("RASTIUM_NO_PUMP").as_deref() == Ok("1");
+    gtk::glib::timeout_add_local(std::time::Duration::from_millis(8), move || {
+        if !disabled && PUMP_REQUESTED.swap(false, Ordering::Relaxed) {
+            cef::do_message_loop_work();
+        }
         gtk::glib::ControlFlow::Continue
     });
+}
+
+/// CEF kendi mesaj döngüsünü mü sürsün (deney)?
+/// CEF kendi mesaj döngüsünü sürer (varsayılan).
+///
+/// GLib döngüsüyle dışarıdan pompalama, CEF'in X11 kaynağını sürekli
+/// tetikleyip boşta %100 CPU'ya çıkıyordu. Bu yüzden CEF döngüyü sürer,
+/// GTK ise CEF görevleriyle pompalanır.
+fn use_cef_loop() -> bool {
+    std::env::var("RASTIUM_GTK_LOOP").as_deref() != Ok("1")
 }
 
 fn pump_now() {
@@ -453,7 +492,13 @@ pub fn run() {
     wire_shortcuts();
     pump_now();
 
-    gtk::main();
+    if use_cef_loop() {
+        // CEF döngüyü sürer; GTK'yı CEF görevleriyle pompalıyoruz.
+        schedule_gtk_pump();
+        cef::run_message_loop();
+    } else {
+        gtk::main();
+    }
     shutdown();
 }
 
@@ -514,7 +559,7 @@ fn init_cef() {
     let mut app = RastiumApp::new();
     let settings = Settings {
         no_sandbox: 1,
-        external_message_pump: 1,
+        external_message_pump: if use_cef_loop() { 0 } else { 1 },
         windowless_rendering_enabled: 1,
         log_severity: LogSeverity::WARNING,
         root_cache_path: CefString::from(cache.as_str()),
@@ -724,7 +769,11 @@ fn apply_frame_rates() {
     });
     for (id, browser) in browsers {
         if let Some(host) = browser.host() {
-            let rate = if Some(id) == active { 30 } else { 2 };
+            let rate = if Some(id) == active {
+                ACTIVE_FPS.load(Ordering::Relaxed)
+            } else {
+                1
+            };
             host.set_windowless_frame_rate(rate);
         }
     }
@@ -801,10 +850,14 @@ pub fn ensure_browser(tab_id: u64) {
     .set_as_windowless(xid);
 
     let mut client = RastiumClient::new();
+    let fps: i32 = std::env::var("RASTIUM_FPS")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(30);
     let settings = BrowserSettings {
         background_color: 0xFF20_2124,
-        // OSR'de kare üretimi CPU'ya düşer; 30 fps gezinme için yeterli.
-        windowless_frame_rate: 30,
+        // OSR'de kare üretimi CPU'ya düşer; varsayılan 30 fps.
+        windowless_frame_rate: fps,
         ..Default::default()
     };
 
@@ -976,6 +1029,10 @@ fn apply_policy() {
 fn start_tab_timer() {
     gtk::glib::timeout_add_local(std::time::Duration::from_secs(5), || {
         apply_policy();
+        let paints = PAINTS.swap(0, Ordering::Relaxed);
+        if std::env::var("RASTIUM_DEBUG").as_deref() == Ok("1") {
+            eprintln!("[tanı] 5 sn'de {paints} kare ({} fps)", paints / 5);
+        }
         gtk::glib::ControlFlow::Continue
     });
 }
@@ -1075,6 +1132,16 @@ fn wire_shortcuts() {
     });
 }
 
+/// Etkileşimde kare hızını yükselt, 1,5 sn sonra düşür.
+fn boost_fps() {
+    ACTIVE_FPS.store(30, Ordering::Relaxed);
+    apply_frame_rates();
+    gtk::glib::timeout_add_local_once(std::time::Duration::from_millis(1500), || {
+        ACTIVE_FPS.store(3, Ordering::Relaxed);
+        apply_frame_rates();
+    });
+}
+
 /// Görünüm boyutu değişti: CEF'e yeni ölçüyü bildir (OSR yeniden çizer).
 pub fn set_view_size(width: i32, height: i32) {
     if width <= 0 || height <= 0 {
@@ -1124,6 +1191,7 @@ pub fn draw_tab(tab_id: u64, cr: &gtk::cairo::Context) -> gtk::glib::Propagation
 
 /// Fare olaylarını CEF'e iletir (OSR'de pencere yok, girdi elle gider).
 pub fn mouse_event(tab_id: u64, x: i32, y: i32, kind: MouseKind) {
+    boost_fps();
     with_browser(tab_id, |browser| {
         if let Some(host) = browser.host() {
             let event = MouseEvent { x, y, modifiers: 0 };
@@ -1151,6 +1219,7 @@ pub enum MouseKind {
 
 /// GDK tuş olayını CEF'e çevirir (OSR'de pencere yok).
 pub fn key_event(tab_id: u64, ev: &gtk::gdk::EventKey, down: bool) {
+    boost_fps();
     let keyval = ev.keyval();
     let text = keyval.to_unicode();
     let vk = vk_for(keyval);
@@ -1253,6 +1322,7 @@ fn vk_for(keyval: gtk::gdk::keys::Key) -> i32 {
 }
 
 pub fn wheel_event(tab_id: u64, x: i32, y: i32, delta_x: i32, delta_y: i32) {
+    boost_fps();
     with_browser(tab_id, |browser| {
         if let Some(host) = browser.host() {
             let event = MouseEvent { x, y, modifiers: 0 };
@@ -1272,7 +1342,11 @@ pub fn open_panel(page: crate::panel::PanelPage) {
 
 pub fn on_window_destroy(_window: &gtk::Window) {
     save_session();
-    gtk::main_quit();
+    if use_cef_loop() {
+        cef::quit_message_loop();
+    } else {
+        gtk::main_quit();
+    }
 }
 
 fn with_browser(tab_id: u64, f: impl FnOnce(&mut Browser)) {
@@ -1596,9 +1670,15 @@ wrap_load_handler! {
             &self,
             _browser: Option<&mut Browser>,
             is_loading: ::std::os::raw::c_int,
-            can_go_back: ::std::os::raw::c_int,
-            can_go_forward: ::std::os::raw::c_int,
+            _can_go_back: ::std::os::raw::c_int,
+            _can_go_forward: ::std::os::raw::c_int,
         ) {
+            if is_loading != 0 {
+                boost_fps();
+            } else {
+                ACTIVE_FPS.store(3, Ordering::Relaxed);
+                apply_frame_rates();
+            }
         }
 
         fn on_load_end(
@@ -1673,6 +1753,7 @@ wrap_render_handler! {
             if buffer.is_null() || width <= 0 || height <= 0 {
                 return;
             }
+            PAINTS.fetch_add(1, Ordering::Relaxed);
             let browser_id = browser.identifier();
             let len = (width as usize) * (height as usize) * 4;
             // SAFETY: CEF, on_paint sırasında buffer'ın width*height*4 bayt
