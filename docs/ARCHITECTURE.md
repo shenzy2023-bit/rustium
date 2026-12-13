@@ -70,7 +70,7 @@ open ──► Loading ──► Live ──(idle | capacity | budget)──► 
 ## 6. Arayüz
 
 - Tarayıcı "chrome"u (sekme çubuğu, adres çubuğu) kendi webview'ında HTML/CSS
-  olarak çizilir; Rust ile IPC (`window.__perde` köprüsü).
+  olarak çizilir; Rust ile IPC (`window.__rastium` köprüsü).
 - Neden: UI değişikliği Rust derlemesi gerektirmez, token maliyeti düşük, tema
   desteği bedava.
 - Sekmeler: her sekme ayrı `CefBrowser`, chrome yüksekliğinin altına konumlanır.
