@@ -22,5 +22,5 @@ default = []
 sandbox = ["cef/sandbox"]
 
 [dependencies]
+# M2'de perde-core'un TabManager'ı bağlanacak; şimdilik yalnızca CEF.
 cef = { version = "158.1.1", default-features = false, features = ["resources"] }
-perde-core.workspace = true
