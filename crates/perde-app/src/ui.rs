@@ -382,9 +382,13 @@ impl Ui {
         panel.set_vexpand(true);
         let panel_view = Panel::new(&panel);
 
-        let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-        body.pack_start(&stack, true, true, 0);
-        body.pack_start(&panel, false, false, 0);
+        // Panel içeriğin üzerine biner (yan yana koyunca GtkRevealer
+        // kapalıyken bile genişlik istiyor ve OSR görünümü yarıya iniyordu).
+        let body = gtk::Overlay::new();
+        body.add(&stack);
+        panel.set_halign(gtk::Align::End);
+        panel.set_valign(gtk::Align::Fill);
+        body.add_overlay(&panel);
 
         let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
         content.pack_start(&toolbar, false, false, 0);
