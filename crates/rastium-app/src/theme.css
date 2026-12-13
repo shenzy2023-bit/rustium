@@ -1,0 +1,240 @@
+/* Rastium — Chrome benzeri koyu tema (GTK3 CSS) */
+
+window, window.background { background-color: #202124; color: #e8eaed; }
+
+/* --- pencere başlığı / sekme şeridi ---------------------------------- */
+headerbar {
+    background-color: #202124;
+    border: none;
+    box-shadow: none;
+    min-height: 36px;
+    padding: 0 2px;
+}
+headerbar button {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #c4c7c5;
+    min-width: 26px;
+    min-height: 26px;
+    border-radius: 6px;
+}
+headerbar button:hover { background-color: #3c4043; color: #e8eaed; }
+headerbar button.titlebutton.close:hover { background-color: #e81123; color: #ffffff; }
+
+.chrome-tabs { background-color: #202124; padding: 4px 4px 0 8px; }
+
+.chrome-tab {
+    background-color: transparent;
+    border-radius: 8px 8px 0 0;
+    padding: 0 4px 0 10px;
+    margin-right: 2px;
+    min-height: 32px;
+}
+.chrome-tab:hover { background-color: #2a2b2e; }
+.chrome-tab.active { background-color: #35363a; }
+.chrome-tab label { color: #9aa0a6; }
+.chrome-tab.active label { color: #e8eaed; }
+.chrome-tab:hover label { color: #e8eaed; }
+
+.chrome-tab .tab-favicon {
+    min-width: 16px;
+    min-height: 16px;
+    border-radius: 8px;
+    font-size: 9px;
+    font-weight: 700;
+    color: #202124;
+    background-color: #8ab4f8;
+}
+.fav-0 { background-color: #8ab4f8; }
+.fav-1 { background-color: #81c995; }
+.fav-2 { background-color: #f28b82; }
+.fav-3 { background-color: #fdd663; }
+.fav-4 { background-color: #c58af9; }
+.fav-5 { background-color: #78d9e8; }
+
+.chrome-tab .tab-close {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #9aa0a6;
+    padding: 2px;
+    min-width: 20px;
+    min-height: 20px;
+    border-radius: 9999px;
+    margin-left: 8px;
+}
+.chrome-tab .tab-close:hover { background-color: #4a4d51; color: #e8eaed; }
+
+.chrome-newtab {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #e8eaed;
+    border-radius: 9999px;
+    min-width: 28px;
+    min-height: 28px;
+    margin: 2px 0 2px 6px;
+    font-size: 16px;
+}
+.chrome-newtab:hover { background-color: #3c4043; }
+
+/* --- araç çubuğu ------------------------------------------------------ */
+.chrome-toolbar {
+    background-color: #35363a;
+    padding: 5px 8px;
+    border-bottom: 1px solid #3c4043;
+}
+.chrome-toolbar button {
+    background: transparent;
+    border: none;
+    color: #e8eaed;
+    border-radius: 9999px;
+    padding: 4px;
+    min-width: 32px;
+    min-height: 32px;
+    box-shadow: none;
+    font-size: 16px;
+}
+.chrome-toolbar button:hover { background-color: #4a4d51; }
+.chrome-toolbar button:disabled { color: #5f6368; }
+
+.chrome-toolbar .menu-dots { font-size: 20px; padding: 0 2px; }
+
+/* --- adres çubuğu ----------------------------------------------------- */
+.url-box {
+    background-color: #202124;
+    border: 1px solid transparent;
+    border-radius: 9999px;
+    padding: 0 4px 0 10px;
+    min-height: 32px;
+}
+.url-box.focused {
+    border-color: #8ab4f8;
+    box-shadow: 0 0 0 2px rgba(138, 180, 248, 0.18);
+}
+.url-box image { color: #9aa0a6; }
+.url-star {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #9aa0a6;
+    border-radius: 9999px;
+    min-width: 26px;
+    min-height: 26px;
+    padding: 2px;
+}
+.url-star:hover { background-color: #3c4043; color: #e8eaed; }
+.url-star.active { color: #8ab4f8; }
+
+entry.chrome-url {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #e8eaed;
+    padding: 2px 6px;
+    min-height: 26px;
+    caret-color: #8ab4f8;
+}
+entry.chrome-url:focus { border: none; box-shadow: none; }
+
+/* --- içerik ----------------------------------------------------------- */
+.chrome-view { background-color: #202124; }
+
+/* ince, oksuz kaydırma çubukları */
+scrollbar { background: transparent; min-width: 8px; min-height: 8px; }
+scrollbar slider { background: #5f6368; border-radius: 8px; min-width: 6px; min-height: 6px; }
+scrollbar slider:hover { background: #80868b; }
+scrollbar button { min-width: 0; min-height: 0; padding: 0; border: none; background: transparent; }
+
+/* --- sağ yan panel (geçmiş / yer imleri) ----------------------------- */
+.rastium-panel {
+    background-color: #292a2d;
+    border-left: 1px solid #3c4043;
+    padding: 8px;
+}
+.rastium-panel stackswitcher button {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #9aa0a6;
+    padding: 4px 10px;
+    min-height: 26px;
+    border-radius: 0;
+}
+.rastium-panel stackswitcher button:checked {
+    color: #8ab4f8;
+    box-shadow: inset 0 -2px 0 #8ab4f8;
+}
+.rastium-panel stackswitcher button:hover { color: #e8eaed; }
+
+.panel-close {
+    background: transparent; border: none; box-shadow: none;
+    color: #9aa0a6; border-radius: 9999px;
+    min-width: 26px; min-height: 26px; padding: 2px;
+}
+.panel-close:hover { background-color: #4a4d51; color: #e8eaed; }
+
+.rastium-panel entry {
+    background-color: #202124;
+    color: #e8eaed;
+    border: 1px solid transparent;
+    border-radius: 9999px;
+    padding: 4px 12px;
+    min-height: 26px;
+    caret-color: #8ab4f8;
+}
+.rastium-panel entry:focus { border-color: #8ab4f8; }
+
+.panel-list { background: transparent; }
+.panel-row {
+    background-color: transparent;
+    border-radius: 8px;
+    padding: 8px;
+}
+.panel-row:hover { background-color: #3c4043; }
+
+.panel-favicon {
+    min-width: 16px;
+    min-height: 16px;
+    border-radius: 8px;
+    font-size: 9px;
+    font-weight: 700;
+    color: #202124;
+    background-color: #8ab4f8;
+}
+
+.panel-title { color: #e8eaed; font-weight: 600; }
+.panel-url { color: #9aa0a6; font-size: 12px; }
+.panel-empty { color: #9aa0a6; padding: 16px 8px; }
+
+.panel-delete {
+    background: transparent; border: none; box-shadow: none;
+    color: #9aa0a6; border-radius: 9999px;
+    min-width: 24px; min-height: 24px; padding: 2px;
+}
+.panel-delete:hover { background-color: #4a4d51; color: #f28b82; }
+
+/* --- sağ üst menü ----------------------------------------------------- */
+.rastium-popover {
+    background-color: #35363a;
+    border: 1px solid #3c4043;
+    border-radius: 8px;
+}
+.rastium-popover.background { background-color: #35363a; }
+.rastium-popover contents { padding: 6px; }
+
+.rastium-menu button {
+    background: transparent;
+    border: none;
+    box-shadow: none;
+    color: #e8eaed;
+    border-radius: 6px;
+    padding: 6px 12px;
+    min-height: 30px;
+}
+.rastium-menu button:hover { background-color: #4a4d51; }
+.rastium-menu button:disabled { color: #6f7378; }
+
+.menu-sep { background-color: #4a4d51; min-height: 1px; margin: 4px 8px; }
+.menu-accel { color: #9aa0a6; font-size: 12px; }

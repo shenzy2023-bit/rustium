@@ -230,7 +230,8 @@ impl Panel {
             app::navigate_current(&navigate_url);
         });
 
-        let line = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        line.pack_start(&favicon_label(&bookmark.url), false, false, 0);
         line.pack_start(
             &text_block(&title_or_url(&bookmark.title, &bookmark.url), &bookmark.url),
             true,
@@ -280,6 +281,19 @@ fn placeholder_row(text: &str) -> gtk::ListBoxRow {
     row
 }
 
+/// Site baş harfinden renkli yuvarlak favicon (Chrome'un harf avatarı).
+fn favicon_label(url: &str) -> gtk::Label {
+    let (letter, idx) = crate::ui::favicon_letter(url);
+    let label = gtk::Label::new(Some(&letter));
+    label.style_context().add_class("panel-favicon");
+    label.style_context().add_class(&format!("fav-{idx}"));
+    label.set_size_request(16, 16);
+    label.set_xalign(0.5);
+    label.set_yalign(0.5);
+    label.set_valign(gtk::Align::Start);
+    label
+}
+
 /// Başlık + adres ikilisi.
 fn text_block(title: &str, url: &str) -> gtk::Box {
     let title_label = gtk::Label::new(Some(title));
@@ -319,7 +333,10 @@ fn open_on_middle_click(row: &gtk::ListBoxRow, url: &str) {
 fn entry_row(title: &str, url: &str) -> gtk::ListBoxRow {
     let row = gtk::ListBoxRow::new();
     row.style_context().add_class("panel-row");
-    row.add(&text_block(title, url));
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+    line.pack_start(&favicon_label(url), false, false, 0);
+    line.pack_start(&text_block(title, url), true, true, 0);
+    row.add(&line);
     row
 }
 

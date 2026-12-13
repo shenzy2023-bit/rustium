@@ -392,6 +392,10 @@ pub fn run() {
         new_tab(Some(url));
     }
     pump_now();
+    // Chrome davranışı: açılışta odak adres çubuğunda.
+    if let Some(entry) = STATE.with(|s| s.borrow().ui.as_ref().map(|u| u.url_entry.clone())) {
+        entry.grab_focus();
+    }
 
     // Görünür sekmenin tarayıcısını kur.
     let active = STATE.with(|s| s.borrow().ui.as_ref().and_then(|u| u.active));
@@ -552,37 +556,46 @@ const NEWTAB_HTML: &str = r#"<!doctype html>
   :root { color-scheme: dark; }
   * { box-sizing: border-box; }
   body { margin:0; min-height:100vh; display:flex; flex-direction:column;
-         align-items:center; justify-content:center; gap:28px;
+         align-items:center; padding-top:17vh; gap:26px;
          background:#202124; color:#e8eaed;
          font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif; }
-  h1 { font-size:44px; font-weight:600; letter-spacing:-1px; margin:0; }
+  h1 { font-size:42px; font-weight:600; letter-spacing:-1px; margin:0; }
   h1 span { color:#8ab4f8; }
-  form { width:min(620px,86vw); }
-  input { width:100%; padding:14px 20px; border-radius:9999px;
-          border:1px solid #5f6368; background:#2a2b2e; color:#e8eaed;
-          font-size:16px; outline:none; }
-  input:focus { border-color:#8ab4f8; box-shadow:0 0 0 3px rgba(138,180,248,.18); }
-  .links { display:flex; gap:14px; flex-wrap:wrap; justify-content:center; }
+  form { width:min(580px,84vw); position:relative; }
+  .glass { position:absolute; left:20px; top:50%; transform:translateY(-50%);
+           color:#9aa0a6; font-size:17px; pointer-events:none; }
+  input { width:100%; padding:14px 20px 14px 48px; border-radius:9999px;
+          border:1px solid #3c4043; background:#303134; color:#e8eaed;
+          font-size:15px; outline:none; }
+  input:hover { background:#3c4043; }
+  input:focus { border-color:#8ab4f8; background:#303134;
+                box-shadow:0 0 0 2px rgba(138,180,248,.18); }
+  .links { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
   a.card { display:flex; flex-direction:column; align-items:center; gap:8px;
-           width:104px; padding:14px 8px; border-radius:12px;
-           background:#2a2b2e; color:#e8eaed; text-decoration:none; font-size:13px; }
-  a.card:hover { background:#35363a; }
-  .dot { width:34px; height:34px; border-radius:50%; background:#8ab4f8;
-         display:grid; place-items:center; color:#202124; font-weight:700; }
-  .hint { color:#9aa0a6; font-size:12px; }
+           width:96px; padding:12px 6px; border-radius:12px;
+           background:transparent; color:#e8eaed; text-decoration:none;
+           font-size:12px; }
+  a.card:hover { background:#2a2b2e; }
+  .dot { width:32px; height:32px; border-radius:50%;
+         display:grid; place-items:center; color:#fff;
+         font-weight:700; font-size:14px; }
+  .wikipedia { background:#54595d; }
+  .github { background:#24292f; border:1px solid #444c56; }
+  .hn { background:#ff6600; }
+  .youtube { background:#ff0033; }
 </style></head>
 <body>
-  <h1>Per<span>de</span></h1>
+  <h1>Ras<span>tium</span></h1>
   <form onsubmit="event.preventDefault();var q=this.q.value.trim();if(q)location.href='https://duckduckgo.com/?q='+encodeURIComponent(q);">
-    <input name="q" placeholder="Ara veya adres yaz" autofocus autocomplete="off">
+    <span class="glass">⌕</span>
+    <input name="q" placeholder="Web'de ara veya adres yaz" autocomplete="off">
   </form>
   <div class="links">
-    <a class="card" href="https://tr.wikipedia.org"><span class="dot">V</span>Vikipedi</a>
-    <a class="card" href="https://github.com"><span class="dot">G</span>GitHub</a>
-    <a class="card" href="https://news.ycombinator.com"><span class="dot">H</span>Hacker News</a>
-    <a class="card" href="https://www.youtube.com"><span class="dot">Y</span>YouTube</a>
+    <a class="card" href="https://tr.wikipedia.org"><span class="dot wikipedia">W</span>Vikipedi</a>
+    <a class="card" href="https://github.com"><span class="dot github">G</span>GitHub</a>
+    <a class="card" href="https://news.ycombinator.com"><span class="dot hn">Y</span>Hacker News</a>
+    <a class="card" href="https://www.youtube.com"><span class="dot youtube">▶</span>YouTube</a>
   </div>
-  <div class="hint">Boşta kalan sekmeler otomatik askıya alınır — RAM cömertçe harcanmaz.</div>
 </body></html>"#;
 
 fn newtab_url() -> String {

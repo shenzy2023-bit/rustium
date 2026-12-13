@@ -34,155 +34,15 @@ pub struct TabView {
     pub area: gtk::DrawingArea,
     pub tab_box: gtk::EventBox,
     pub label: gtk::Label,
+    pub favicon: gtk::Label,
     pub last_active: Instant,
     pub suspended: bool,
 }
 
 pub fn install_css() {
-    let css = r#"
-    window, window.background { background-color: #202124; color: #e8eaed; }
-
-    headerbar {
-        background-color: #202124;
-        border: none;
-        box-shadow: none;
-        min-height: 0;
-        padding: 0;
-    }
-
-    .chrome-tabs { background-color: #202124; padding: 6px 6px 0 6px; }
-    .chrome-tab {
-        background-color: transparent;
-        border-radius: 8px 8px 0 0;
-        padding: 0 6px 0 12px;
-        margin-right: 2px;
-        min-height: 30px;
-    }
-    .chrome-tab label { color: #9aa0a6; }
-    .chrome-tab:hover { background-color: #2a2b2e; }
-    .chrome-tab:hover label { color: #e8eaed; }
-    .chrome-tab.active { background-color: #35363a; }
-    .chrome-tab.active label { color: #e8eaed; }
-    .chrome-tab .tab-close {
-        background: transparent; border: none; box-shadow: none;
-        color: #9aa0a6; padding: 2px; min-width: 20px; min-height: 20px;
-        border-radius: 9999px;
-    }
-    .chrome-tab .tab-close:hover { background-color: #4a4d51; color: #e8eaed; }
-
-    .chrome-newtab {
-        background: transparent; border: none; box-shadow: none;
-        color: #e8eaed; border-radius: 9999px; min-width: 28px; min-height: 28px;
-        margin: 2px 0 2px 4px;
-    }
-    .chrome-newtab:hover { background-color: #3c4043; }
-
-    .chrome-toolbar { background-color: #35363a; padding: 7px 8px; }
-    .chrome-toolbar button {
-        background: transparent; border: none; color: #e8eaed;
-        border-radius: 9999px; padding: 6px; min-width: 28px; min-height: 28px;
-        box-shadow: none;
-    }
-    .chrome-toolbar button:hover { background-color: #4a4d51; }
-    .chrome-toolbar button:disabled { color: #5f6368; }
-
-    entry.chrome-url {
-        background-color: #202124;
-        color: #e8eaed;
-        border: 1px solid #5f6368;
-        border-radius: 9999px;
-        padding: 5px 14px;
-        min-height: 24px;
-        caret-color: #8ab4f8;
-    }
-    entry.chrome-url:focus { border-color: #8ab4f8; }
-
-    .chrome-view { background-color: #202124; }
-
-    /* --- sağ yan panel (geçmiş / yer imleri) --------------------------- */
-    .rastium-panel {
-        background-color: #35363a;
-        border-left: 1px solid #202124;
-        padding: 8px;
-    }
-    .rastium-panel stackswitcher button {
-        background: transparent;
-        border: none;
-        box-shadow: none;
-        color: #9aa0a6;
-        padding: 4px 10px;
-        min-height: 24px;
-        border-radius: 8px;
-    }
-    .rastium-panel stackswitcher button:checked {
-        background-color: #202124;
-        color: #e8eaed;
-    }
-    .rastium-panel stackswitcher button:hover { color: #e8eaed; }
-
-    .panel-close {
-        background: transparent; border: none; box-shadow: none;
-        color: #9aa0a6; border-radius: 9999px;
-        min-width: 26px; min-height: 26px; padding: 2px;
-    }
-    .panel-close:hover { background-color: #4a4d51; color: #e8eaed; }
-
-    .rastium-panel entry {
-        background-color: #202124;
-        color: #e8eaed;
-        border: 1px solid #5f6368;
-        border-radius: 8px;
-        padding: 4px 10px;
-        min-height: 24px;
-        caret-color: #8ab4f8;
-    }
-    .rastium-panel entry:focus { border-color: #8ab4f8; }
-
-    .panel-list { background: transparent; }
-
-    .panel-row {
-        background-color: transparent;
-        border-radius: 8px;
-        padding: 6px 8px;
-    }
-    .panel-row:hover { background-color: #3c4043; }
-
-    .panel-title { color: #e8eaed; font-weight: bold; }
-    .panel-url { color: #9aa0a6; }
-    .panel-empty { color: #9aa0a6; padding: 12px 6px; }
-
-    .panel-delete {
-        background: transparent; border: none; box-shadow: none;
-        color: #9aa0a6; border-radius: 9999px;
-        min-width: 24px; min-height: 24px; padding: 2px;
-    }
-    .panel-delete:hover { background-color: #4a4d51; color: #f28b82; }
-
-    /* --- sağ üst menü -------------------------------------------------- */
-    .rastium-popover {
-        background-color: #35363a;
-        border: 1px solid #202124;
-        border-radius: 8px;
-    }
-    .rastium-popover.background { background-color: #35363a; }
-    .rastium-popover contents { padding: 6px; }
-
-    .rastium-menu button {
-        background: transparent;
-        border: none;
-        box-shadow: none;
-        color: #e8eaed;
-        border-radius: 8px;
-        padding: 6px 10px;
-        min-height: 26px;
-    }
-    .rastium-menu button:hover { background-color: #4a4d51; }
-    .rastium-menu button:disabled { color: #5f6368; }
-
-    .menu-accel { color: #9aa0a6; }
-    "#;
+    // Stil ayrı dosyada: tema değişiklikleri Rust derlemesini kirletmesin.
     let provider = gtk::CssProvider::new();
-    if let Err(e) = provider.load_from_data(css.as_bytes()) {
+    if let Err(e) = provider.load_from_data(include_str!("theme.css").as_bytes()) {
         eprintln!("CSS yüklenemedi: {e}");
     }
     if let Some(screen) = gtk::gdk::Screen::default() {
@@ -204,13 +64,46 @@ fn map_button(button: u32) -> Option<cef::MouseButtonType> {
     }
 }
 
-fn icon_button(icon: &str, tooltip: &str) -> gtk::Button {
-    let button = gtk::Button::new();
-    let image = gtk::Image::from_icon_name(Some(icon), gtk::IconSize::Button);
-    button.set_image(Some(&image));
+/// Chrome'un metin ikonları (← → ↻ ⋮): emoji değil, sade glif.
+fn text_button(text: &str, tooltip: &str) -> gtk::Button {
+    let button = gtk::Button::with_label(text);
     button.set_tooltip_text(Some(tooltip));
     button.set_relief(gtk::ReliefStyle::None);
     button
+}
+
+/// Site adından favicon harfi ve renk sınıfı üretir (Chrome'un harf avatarı).
+pub fn favicon_letter(url: &str) -> (String, usize) {
+    let host = url
+        .split("://")
+        .nth(1)
+        .unwrap_or(url)
+        .split(['/', '?', '#'])
+        .next()
+        .unwrap_or("")
+        .trim_start_matches("www.");
+    let letter = host
+        .chars()
+        .next()
+        .unwrap_or('R')
+        .to_uppercase()
+        .to_string();
+    let mut hash: u32 = 0;
+    for b in host.bytes() {
+        hash = hash.wrapping_mul(31).wrapping_add(b as u32);
+    }
+    (letter, (hash as usize) % 6)
+}
+
+/// Sekme favicon'unu adrese göre günceller.
+fn update_favicon(label: &gtk::Label, url: &str) {
+    let (letter, idx) = favicon_letter(url);
+    label.set_text(&letter);
+    let ctx = label.style_context();
+    for i in 0..6 {
+        ctx.remove_class(&format!("fav-{i}"));
+    }
+    ctx.add_class(&format!("fav-{idx}"));
 }
 
 /// Menü satırı: solda başlık, sağda kısayol ipucu.
@@ -247,9 +140,9 @@ fn wire_menu(menu_button: &gtk::Button, panel: &Panel, window: &gtk::Window) {
     menu.style_context().add_class("rastium-menu");
 
     let new_tab = menu_item("Yeni sekme", "Ctrl+T");
-    let bookmark = menu_item("Bu sayfayı yer imlerine ekle", "");
-    let history = menu_item("Geçmiş", "");
-    let bookmarks = menu_item("Yer imleri", "");
+    let bookmark = menu_item("Bu sayfayı yer imlerine ekle", "Ctrl+D");
+    let history = menu_item("Geçmiş", "Ctrl+H");
+    let bookmarks = menu_item("Yer imleri", "Ctrl+Shift+O");
     let downloads = menu_item("İndirmeler", "yakında");
     let about = menu_item("Hakkında", "");
 
@@ -259,6 +152,7 @@ fn wire_menu(menu_button: &gtk::Button, panel: &Panel, window: &gtk::Window) {
 
     let separator = || {
         let line = gtk::Separator::new(gtk::Orientation::Horizontal);
+        line.style_context().add_class("menu-sep");
         line.set_margin_top(4);
         line.set_margin_bottom(4);
         line
@@ -337,34 +231,82 @@ impl Ui {
         let tab_strip = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         tab_strip.style_context().add_class("chrome-tabs");
 
-        let new_tab = icon_button("list-add-symbolic", "Yeni sekme (Ctrl+T)");
+        let new_tab = text_button("+", "Yeni sekme (Ctrl+T)");
         new_tab.style_context().add_class("chrome-newtab");
-        tab_strip.pack_end(&new_tab, false, false, 0);
+        // Sekmelerin hemen sağında dursun: pack_start + sekmeler 0'a eklenir.
+        tab_strip.pack_start(&new_tab, false, false, 0);
 
         let header = gtk::HeaderBar::new();
         header.set_show_close_button(true);
-        header.set_custom_title(Some(&tab_strip));
+        // Chrome'da sekmeler sol üstten başlar; custom_title ortalar.
+        tab_strip.set_hexpand(true);
+        header.pack_start(&tab_strip);
+        // HeaderBar ortalanmış pencere başlığını göstermesin (Chrome'da yok).
+        let no_title = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        header.set_custom_title(Some(&no_title));
         window.set_titlebar(Some(&header));
 
         // --- araç çubuğu ---------------------------------------------------
         let toolbar = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         toolbar.style_context().add_class("chrome-toolbar");
 
-        let back = icon_button("go-previous-symbolic", "Geri");
-        let forward = icon_button("go-next-symbolic", "İleri");
-        let reload = icon_button("view-refresh-symbolic", "Yenile");
+        let back = text_button("←", "Geri");
+        let forward = text_button("→", "İleri");
+        let reload = text_button("↻", "Yenile");
 
         let url_entry = gtk::Entry::new();
         url_entry.style_context().add_class("chrome-url");
         url_entry.set_placeholder_text(Some("Ara veya adres yaz"));
         url_entry.set_hexpand(true);
 
-        let menu_button = icon_button("open-menu-symbolic", "Menü");
+        // Omnibox: solda güvenlik ikonu, sağda yer imi yıldızı.
+        let url_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
+        url_box.style_context().add_class("url-box");
+        let lock = gtk::Image::from_icon_name(Some("channel-secure-symbolic"), gtk::IconSize::Menu);
+        let star = gtk::Button::new();
+        star.set_image(Some(&gtk::Image::from_icon_name(
+            Some("non-starred-symbolic"),
+            gtk::IconSize::Menu,
+        )));
+        star.set_relief(gtk::ReliefStyle::None);
+        star.set_tooltip_text(Some("Bu sayfayı yer imlerine ekle (Ctrl+D)"));
+        star.style_context().add_class("url-star");
+
+        url_box.pack_start(&lock, false, false, 0);
+        url_box.pack_start(&url_entry, true, true, 0);
+        url_box.pack_end(&star, false, false, 0);
+
+        let focus_box = url_box.clone();
+        url_entry.connect_focus_in_event(move |_, _| {
+            focus_box.style_context().add_class("focused");
+            gtk::glib::Propagation::Proceed
+        });
+        let blur_box = url_box.clone();
+        url_entry.connect_focus_out_event(move |_, _| {
+            blur_box.style_context().remove_class("focused");
+            gtk::glib::Propagation::Proceed
+        });
+
+        let star_button = star.clone();
+        star.connect_clicked(move |_| {
+            if let Some((url, title)) = app::current_page()
+                && app::add_bookmark(&url, &title)
+            {
+                star_button.set_image(Some(&gtk::Image::from_icon_name(
+                    Some("starred-symbolic"),
+                    gtk::IconSize::Menu,
+                )));
+                star_button.style_context().add_class("active");
+            }
+        });
+
+        let menu_button = text_button("⋮", "Menü");
+        menu_button.style_context().add_class("menu-dots");
 
         toolbar.pack_start(&back, false, false, 0);
         toolbar.pack_start(&forward, false, false, 0);
         toolbar.pack_start(&reload, false, false, 0);
-        toolbar.pack_start(&url_entry, true, true, 8);
+        toolbar.pack_start(&url_box, true, true, 8);
         toolbar.pack_end(&menu_button, false, false, 0);
 
         // --- içerik --------------------------------------------------------
@@ -498,10 +440,18 @@ impl Ui {
         tab_box.set_visible_window(true);
         tab_box.style_context().add_class("chrome-tab");
 
-        let row = gtk::Box::new(gtk::Orientation::Horizontal, 6);
+        let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let favicon = gtk::Label::new(Some("R"));
+        favicon.style_context().add_class("tab-favicon");
+        favicon.set_size_request(16, 16);
+        favicon.set_xalign(0.5);
+        favicon.set_yalign(0.5);
+        update_favicon(&favicon, url);
+
         let label = gtk::Label::new(Some("Yeni sekme"));
         label.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        label.set_width_chars(18);
+        label.set_width_chars(20);
+        label.set_max_width_chars(20);
         label.set_xalign(0.0);
 
         let close = gtk::Button::new();
@@ -513,6 +463,7 @@ impl Ui {
         close.style_context().add_class("tab-close");
         close.set_tooltip_text(Some("Sekmeyi kapat"));
 
+        row.pack_start(&favicon, false, false, 0);
         row.pack_start(&label, true, true, 0);
         row.pack_end(&close, false, false, 0);
         tab_box.add(&row);
@@ -527,6 +478,7 @@ impl Ui {
             area,
             tab_box: tab_box.clone(),
             label,
+            favicon,
             last_active: Instant::now(),
             suspended: false,
         });
@@ -598,6 +550,7 @@ impl Ui {
     pub fn set_url(&mut self, id: u64, url: &str) {
         if let Some(tab) = self.tab_mut(id) {
             tab.url = url.to_owned();
+            update_favicon(&tab.favicon, url);
         }
         if self.active == Some(id) {
             self.sync_toolbar();
