@@ -26,6 +26,17 @@ struct AppState {
     /// Zaman uyumsuz tarayıcı oluşturmayı bekleyen sekme.
     pending: Option<u64>,
     pending_pos: (i32, i32, i32, i32),
+    pending_url: Option<String>,
+    /// OSR: görünüm boyutu ve son kare (BGRA).
+    view: (i32, i32),
+}
+
+/// Sekme başına OSR karesi.
+#[derive(Default)]
+struct OsrFrame {
+    pixels: Vec<u8>,
+    width: i32,
+    height: i32,
 }
 
 impl AppState {
@@ -43,7 +54,14 @@ thread_local! {
         x11: None,
         pending: None,
         pending_pos: (0, 0, 0, 0),
+        pending_url: None,
+        view: (1280, 800),
     });
+}
+
+thread_local! {
+    /// CEF OSR kareleri: sekme kimliği -> son kare (BGRA).
+    static FRAMES: RefCell<HashMap<u64, OsrFrame>> = RefCell::new(HashMap::new());
 }
 
 /// CEF'in "iş var" bayrağı; CEF kendi iş parçacığından set edebilir.
@@ -95,10 +113,11 @@ fn schedule_pump(_delay_ms: i64) {
 
 /// Ana iş parçacığında CEF mesaj döngüsünü sürekli pompalayan zamanlayıcı.
 fn start_pump_timer() {
-    gtk::glib::timeout_add_local(std::time::Duration::from_millis(8), || {
-        if PUMP_REQUESTED.swap(false, Ordering::Relaxed) {
-            cef::do_message_loop_work();
-        }
+    // CEF'in dış mesaj pompası: her turda bir iş çevir. Yalnızca bayrak
+    // geldiğinde pompalamak, sayfa yüklemesini 100 kat yavaşlatıyordu.
+    gtk::glib::timeout_add_local(std::time::Duration::from_millis(4), || {
+        let _ = PUMP_REQUESTED.swap(false, Ordering::Relaxed);
+        cef::do_message_loop_work();
         gtk::glib::ControlFlow::Continue
     });
 }
@@ -236,6 +255,7 @@ fn init_cef() {
     let settings = Settings {
         no_sandbox: 1,
         external_message_pump: 1,
+        windowless_rendering_enabled: 1,
         log_severity: LogSeverity::WARNING,
         root_cache_path: CefString::from(cache.as_str()),
         cache_path: CefString::from(cache.as_str()),
@@ -353,21 +373,12 @@ pub fn ensure_browser(tab_id: u64) {
         .translate_coordinates(&toplevel, 0, 0)
         .unwrap_or((0, 0));
 
+    // OSR: pencere oluşturulmaz; çizim belleğe yapılır ve GTK üzerine basılır.
     let info = WindowInfo {
         runtime_style: RuntimeStyle::ALLOY,
-        // Bazı CEF sürümleri Linux'ta ebeveyni `window` alanından da okur.
-        window: xid,
         ..Default::default()
     }
-    .set_as_child(
-        xid,
-        &Rect {
-            x: pos_x,
-            y: pos_y,
-            width: alloc.width(),
-            height: alloc.height(),
-        },
-    );
+    .set_as_windowless(xid);
 
     let mut client = PerdeClient::new();
     let settings = BrowserSettings {
@@ -375,20 +386,12 @@ pub fn ensure_browser(tab_id: u64) {
         ..Default::default()
     };
 
-    eprintln!(
-        "[perde] WindowInfo: parent={} windowless={} runtime={:?} bounds={}x{}+{}+{}",
-        info.parent_window,
-        info.windowless_rendering_enabled,
-        info.runtime_style,
-        info.bounds.width,
-        info.bounds.height,
-        info.bounds.x,
-        info.bounds.y
-    );
     STATE.with(|s| {
         let mut st = s.borrow_mut();
         st.pending = Some(tab_id);
         st.pending_pos = (pos_x, pos_y, alloc.width(), alloc.height());
+        st.pending_url = Some(url.clone());
+        st.view = (alloc.width(), alloc.height());
     });
 
     let ok = browser_host_create_browser(
@@ -602,6 +605,96 @@ fn wire_shortcuts() {
     });
 }
 
+/// Görünüm boyutu değişti: CEF'e yeni ölçüyü bildir (OSR yeniden çizer).
+pub fn set_view_size(width: i32, height: i32) {
+    if width <= 0 || height <= 0 {
+        return;
+    }
+    STATE.with(|s| s.borrow_mut().view = (width, height));
+    let browsers = STATE.with(|s| s.borrow().browsers.values().cloned().collect::<Vec<_>>());
+    for browser in browsers {
+        if let Some(host) = browser.host() {
+            host.was_resized();
+        }
+    }
+}
+
+/// GTK'nın çizim sinyali: son OSR karesini cairo ile basar.
+pub fn draw_tab(tab_id: u64, cr: &gtk::cairo::Context) -> gtk::glib::Propagation {
+    let frame = FRAMES.with(|f| {
+        let f = f.borrow();
+        f.get(&tab_id)
+            .map(|fr| (fr.pixels.clone(), fr.width, fr.height))
+    });
+    let Some((pixels, width, height)) = frame else {
+        return gtk::glib::Propagation::Proceed;
+    };
+    if width <= 0 || height <= 0 || pixels.len() < (width * height * 4) as usize {
+        return gtk::glib::Propagation::Proceed;
+    }
+    let stride = width * 4;
+    match gtk::cairo::ImageSurface::create_for_data(
+        pixels,
+        gtk::cairo::Format::ARgb32,
+        width,
+        height,
+        stride,
+    ) {
+        Ok(surface) => {
+            let _ = cr.set_source_surface(&surface, 0.0, 0.0);
+            let _ = cr.paint();
+        }
+        Err(e) => eprintln!("cairo yüzeyi kurulamadı: {e}"),
+    }
+    gtk::glib::Propagation::Proceed
+}
+
+/// Fare olaylarını CEF'e iletir (OSR'de pencere yok, girdi elle gider).
+pub fn mouse_event(tab_id: u64, x: i32, y: i32, kind: MouseKind) {
+    with_browser(tab_id, |browser| {
+        if let Some(host) = browser.host() {
+            let event = MouseEvent {
+                x,
+                y,
+                modifiers: 0,
+                ..Default::default()
+            };
+            match kind {
+                MouseKind::Move => {
+                    host.send_mouse_move_event(Some(&event), 0);
+                }
+                MouseKind::Down(button) => {
+                    host.send_mouse_click_event(Some(&event), button, 0, 1);
+                }
+                MouseKind::Up(button) => {
+                    host.send_mouse_click_event(Some(&event), button, 1, 1);
+                }
+            }
+        }
+    });
+}
+
+#[derive(Clone, Copy)]
+pub enum MouseKind {
+    Move,
+    Down(MouseButtonType),
+    Up(MouseButtonType),
+}
+
+pub fn wheel_event(tab_id: u64, x: i32, y: i32, delta_x: i32, delta_y: i32) {
+    with_browser(tab_id, |browser| {
+        if let Some(host) = browser.host() {
+            let event = MouseEvent {
+                x,
+                y,
+                modifiers: 0,
+                ..Default::default()
+            };
+            host.send_mouse_wheel_event(Some(&event), delta_x, delta_y);
+        }
+    });
+}
+
 pub fn on_window_destroy(_window: &gtk::Window) {
     gtk::main_quit();
 }
@@ -655,6 +748,14 @@ wrap_client! {
         fn display_handler(&self) -> Option<DisplayHandler> {
             Some(PerdeDisplayHandler::new())
         }
+
+        fn render_handler(&self) -> Option<RenderHandler> {
+            Some(PerdeRenderHandler::new())
+        }
+
+        fn load_handler(&self) -> Option<LoadHandler> {
+            Some(PerdeLoadHandler::new())
+        }
     }
 }
 
@@ -665,16 +766,21 @@ wrap_life_span_handler! {
         fn on_after_created(&self, browser: Option<&mut Browser>) {
             let Some(browser) = browser else { return };
             let browser_id = browser.identifier();
-            let (tab_id, pos) = STATE.with(|s| {
+            let (tab_id, pos, url) = STATE.with(|s| {
                 let mut st = s.borrow_mut();
                 let tab = st.pending.take();
                 let pos = st.pending_pos;
-                (tab, pos)
+                let url = st.pending_url.take();
+                (tab, pos, url)
             });
             let Some(tab_id) = tab_id else { return };
+            // İlk URL tarayıcı oluşturulurken verildi; burada yeniden
+            // yüklemek ilk gezinmeyi iptal ediyor (ERR_ABORTED).
+            let _ = url;
             if let Some(host) = browser.host() {
                 host.set_focus(1);
-                position_cef_window(host.window_handle(), pos.0, pos.1, pos.2, pos.3);
+                host.was_resized();
+                host.invalidate(PaintElementType::VIEW);
             }
             let browser = browser.clone();
             STATE.with(|s| {
@@ -704,6 +810,90 @@ wrap_life_span_handler! {
                     }
                 }
             });
+        }
+    }
+}
+
+wrap_load_handler! {
+    struct PerdeLoadHandler;
+
+    impl LoadHandler {
+        fn on_loading_state_change(
+            &self,
+            _browser: Option<&mut Browser>,
+            is_loading: ::std::os::raw::c_int,
+            can_go_back: ::std::os::raw::c_int,
+            can_go_forward: ::std::os::raw::c_int,
+        ) {
+        }
+
+        fn on_load_error(
+            &self,
+            _browser: Option<&mut Browser>,
+            _frame: Option<&mut Frame>,
+            error_code: Errorcode,
+            error_text: Option<&CefString>,
+            failed_url: Option<&CefString>,
+        ) {
+            eprintln!(
+                "yükleme hatası {error_code:?}: {:?}",
+                failed_url.map(CefString::to_string)
+            );
+        }
+    }
+}
+
+wrap_render_handler! {
+    struct PerdeRenderHandler;
+
+    impl RenderHandler {
+        fn view_rect(&self, _browser: Option<&mut Browser>, rect: Option<&mut Rect>) {
+            if let Some(r) = rect {
+                let (w, h) = STATE.with(|s| s.borrow().view);
+                r.x = 0;
+                r.y = 0;
+                r.width = w;
+                r.height = h;
+            }
+        }
+
+        fn on_paint(
+            &self,
+            browser: Option<&mut Browser>,
+            _type_: PaintElementType,
+            _dirty_rects: Option<&[Rect]>,
+            buffer: *const u8,
+            width: ::std::os::raw::c_int,
+            height: ::std::os::raw::c_int,
+        ) {
+            let Some(browser) = browser else { return };
+            if buffer.is_null() || width <= 0 || height <= 0 {
+                return;
+            }
+            let browser_id = browser.identifier();
+            let len = (width as usize) * (height as usize) * 4;
+            // SAFETY: CEF, on_paint sırasında buffer'ın width*height*4 bayt
+            // geçerli olduğunu garanti eder; kopyayı hemen alıyoruz.
+            let pixels = unsafe { std::slice::from_raw_parts(buffer, len) }.to_vec();
+
+            let tab_id = STATE.with(|s| s.borrow().tab_of(browser_id));
+            if let Some(tab_id) = tab_id {
+                FRAMES.with(|f| {
+                    let mut f = f.borrow_mut();
+                    let frame = f.entry(tab_id).or_default();
+                    frame.pixels = pixels;
+                    frame.width = width;
+                    frame.height = height;
+                });
+                STATE.with(|s| {
+                    let st = s.borrow();
+                    if let Some(ui) = st.ui.as_ref()
+                        && let Some(tab) = ui.tabs.iter().find(|t| t.id == tab_id)
+                    {
+                        tab.area.queue_draw();
+                    }
+                });
+            }
         }
     }
 }

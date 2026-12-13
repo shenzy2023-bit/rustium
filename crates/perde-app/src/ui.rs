@@ -27,7 +27,7 @@ pub struct TabView {
     pub id: u64,
     pub url: String,
     pub title: String,
-    pub area: gtk::EventBox,
+    pub area: gtk::DrawingArea,
     pub tab_box: gtk::EventBox,
     pub label: gtk::Label,
     pub last_active: Instant,
@@ -105,6 +105,16 @@ pub fn install_css() {
             &provider,
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
+    }
+}
+
+fn map_button(button: u32) -> Option<cef::MouseButtonType> {
+    use cef::MouseButtonType;
+    match button {
+        1 => Some(MouseButtonType::LEFT),
+        2 => Some(MouseButtonType::MIDDLE),
+        3 => Some(MouseButtonType::RIGHT),
+        _ => None,
     }
 }
 
@@ -194,13 +204,56 @@ impl Ui {
         let id = self.next_id;
         self.next_id += 1;
 
-        // EventBox kendi X penceresine sahiptir: CEF çocuk penceresi için
-        // sağlam bir ebeveyn gerekir (DrawingArea penceresiz olabilir).
-        let area = gtk::EventBox::new();
-        area.set_visible_window(true);
+        let area = gtk::DrawingArea::new();
         area.set_hexpand(true);
         area.set_vexpand(true);
         area.set_can_focus(true);
+        area.add_events(
+            gtk::gdk::EventMask::BUTTON_PRESS_MASK
+                | gtk::gdk::EventMask::BUTTON_RELEASE_MASK
+                | gtk::gdk::EventMask::POINTER_MOTION_MASK
+                | gtk::gdk::EventMask::SCROLL_MASK,
+        );
+
+        let draw_id = id;
+        area.connect_draw(move |_, cr| app::draw_tab(draw_id, cr));
+        let move_id = id;
+        area.connect_motion_notify_event(move |area, ev| {
+            let (x, y) = ev.position();
+            app::mouse_event(move_id, x as i32, y as i32, app::MouseKind::Move);
+            let _ = area;
+            gtk::glib::Propagation::Proceed
+        });
+        let press_id = id;
+        area.connect_button_press_event(move |_, ev| {
+            let (x, y) = ev.position();
+            if let Some(button) = map_button(ev.button()) {
+                app::mouse_event(press_id, x as i32, y as i32, app::MouseKind::Down(button));
+            }
+            gtk::glib::Propagation::Proceed
+        });
+        let release_id = id;
+        area.connect_button_release_event(move |_, ev| {
+            let (x, y) = ev.position();
+            if let Some(button) = map_button(ev.button()) {
+                app::mouse_event(release_id, x as i32, y as i32, app::MouseKind::Up(button));
+            }
+            gtk::glib::Propagation::Proceed
+        });
+        let scroll_id = id;
+        area.connect_scroll_event(move |_, ev| {
+            let (x, y) = ev.position();
+            let (dx, dy) = match ev.direction() {
+                gtk::gdk::ScrollDirection::Up => (0, -1),
+                gtk::gdk::ScrollDirection::Down => (0, 1),
+                gtk::gdk::ScrollDirection::Left => (-1, 0),
+                gtk::gdk::ScrollDirection::Right => (1, 0),
+                _ => (0, 0),
+            };
+            app::wheel_event(scroll_id, x as i32, y as i32, dx, dy);
+            gtk::glib::Propagation::Proceed
+        });
+        area.connect_size_allocate(|_, alloc| app::set_view_size(alloc.width(), alloc.height()));
         let name = format!("tab-{id}");
         self.stack.add_named(&area, name.as_str());
 
