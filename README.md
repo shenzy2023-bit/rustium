@@ -1,5 +1,7 @@
 # Rastium
 
+![Rastium — Vikipedi](docs/screenshots/wikipedia.png)
+
 Rust ile yazılmış, Chromium motorunu kullanan hafif bir masaüstü tarayıcı.
 Amaç: **Chrome'un açabildiği her siteyi açmak, ama Chrome kadar RAM yememek.**
 
