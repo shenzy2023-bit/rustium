@@ -211,7 +211,8 @@ static FILTER: std::sync::OnceLock<
     std::sync::RwLock<Option<std::sync::Arc<perde_adblock::FilterEngine>>>,
 > = std::sync::OnceLock::new();
 
-fn filter_slot() -> &'static std::sync::RwLock<Option<std::sync::Arc<perde_adblock::FilterEngine>>> {
+fn filter_slot() -> &'static std::sync::RwLock<Option<std::sync::Arc<perde_adblock::FilterEngine>>>
+{
     FILTER.get_or_init(|| {
         let initial = perde_adblock::load_cached()
             .ok()
@@ -578,6 +579,25 @@ pub fn activate_tab(id: u64) {
         }
     });
     ensure_browser(id);
+    apply_frame_rates();
+}
+
+/// Arka plan sekmeleri saniyede 2 kare çizer: CPU ve bellek dalgalanması düşer.
+fn apply_frame_rates() {
+    let active = STATE.with(|s| s.borrow().ui.as_ref().and_then(|u| u.active));
+    let browsers: Vec<(u64, Browser)> = STATE.with(|s| {
+        s.borrow()
+            .browsers
+            .iter()
+            .map(|(id, b)| (*id, b.clone()))
+            .collect()
+    });
+    for (id, browser) in browsers {
+        if let Some(host) = browser.host() {
+            let rate = if Some(id) == active { 30 } else { 2 };
+            host.set_windowless_frame_rate(rate);
+        }
+    }
 }
 
 /// Sekmenin CEF tarayıcısı yoksa kurar (askıdan dönüş de buradan geçer).
@@ -1100,6 +1120,48 @@ fn with_active_browser(f: impl FnOnce(&mut Browser)) {
 
 // ---------------------------------------------------------------- CEF callbacks
 
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn normalizes_hosts_and_queries() {
+        assert_eq!(normalize_input("example.org"), "https://example.org");
+        assert_eq!(normalize_input("https://a.test/x"), "https://a.test/x");
+        assert_eq!(normalize_input("about:blank"), "about:blank");
+        assert!(normalize_input("rust tarayıcı").starts_with("https://duckduckgo.com/?q="));
+        assert_eq!(normalize_input("  "), "about:blank");
+    }
+
+    #[test]
+    fn urlencodes_turkish_text() {
+        assert_eq!(urlencode("çok güzel"), "%C3%A7ok+g%C3%BCzel");
+    }
+
+    #[test]
+    fn unique_path_appends_counter() {
+        let dir = std::env::temp_dir().join(format!("perde-dl-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = unique_path(&dir, "dosya.txt");
+        assert_eq!(first.file_name().unwrap(), "dosya.txt");
+        std::fs::write(&first, b"x").unwrap();
+        let second = unique_path(&dir, "dosya.txt");
+        assert_eq!(second.file_name().unwrap(), "dosya (1).txt");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn vk_mapping_covers_common_keys() {
+        use gtk::gdk::keys::constants as kv;
+        assert_eq!(vk_for(kv::Return), 13);
+        assert_eq!(vk_for(kv::BackSpace), 8);
+        assert_eq!(vk_for(kv::space), 32);
+        assert_eq!(vk_for(kv::Escape), 27);
+        assert_eq!(vk_for(kv::Left), 37);
+    }
+}
+
 wrap_app! {
     pub struct PerdeApp;
 
@@ -1190,6 +1252,7 @@ wrap_life_span_handler! {
         fn on_before_close(&self, browser: Option<&mut Browser>) {
             let Some(browser) = browser else { return };
             let browser_id = browser.identifier();
+            apply_frame_rates();
             STATE.with(|s| {
                 let mut st = s.borrow_mut();
                 if let Some(tab_id) = st.by_browser.remove(&browser_id) {
@@ -1267,7 +1330,10 @@ fn unique_path(dir: &std::path::Path, name: &str) -> std::path::PathBuf {
         return candidate;
     }
     let path = std::path::Path::new(name);
-    let stem = path.file_stem().and_then(|s| s.to_str()).unwrap_or("indirilen");
+    let stem = path
+        .file_stem()
+        .and_then(|s| s.to_str())
+        .unwrap_or("indirilen");
     let ext = path.extension().and_then(|s| s.to_str());
     for i in 1..1000 {
         let file = match ext {
