@@ -308,6 +308,40 @@ scrollbar button { min-width: 0; min-height: 0; padding: 0; border: none; backgr
 .find-bar button:hover { background-color: #4a4d51; color: #e8eaed; }
 .find-bar button:disabled { color: #5f6368; }
 
+/* --- anahtarlar (kalkan paneli ve ayarlar) ---------------------------- */
+/* Koyu oluk + açık topuz; açıkken yeşil. GTK3'teki varsayılan açık tema
+   koyu pencerede parlak beyaz kalıyordu. */
+switch,
+.rastium-popover switch,
+.settings-dialog switch {
+    background-color: #4a4d51;
+    border: none;
+    border-radius: 9999px;
+    box-shadow: none;
+    min-width: 36px;
+    min-height: 20px;
+}
+switch slider,
+.rastium-popover switch slider,
+.settings-dialog switch slider {
+    background-color: #e8eaed;
+    border: none;
+    border-radius: 9999px;
+    box-shadow: none;
+    min-width: 16px;
+    min-height: 16px;
+    margin: 2px;
+}
+switch:checked,
+.rastium-popover switch:checked,
+.settings-dialog switch:checked { background-color: #81c995; }
+switch:checked slider,
+.rastium-popover switch:checked slider,
+.settings-dialog switch:checked slider { background-color: #ffffff; }
+switch:disabled,
+.rastium-popover switch:disabled,
+.settings-dialog switch:disabled { opacity: 0.5; }
+
 /* --- ayarlar penceresi ------------------------------------------------ */
 .settings-dialog {
     background-color: #292a2d;
@@ -327,34 +361,125 @@ scrollbar button { min-width: 0; min-height: 0; padding: 0; border: none; backgr
 .settings-dialog checkbutton label,
 .settings-dialog radiobutton label { color: #c4c7c5; }
 
+/* Sol kategori şeridi: beş bölümlü pencerenin omurgası. */
+.settings-dialog stacksidebar {
+    background-color: #202124;
+    border-right: 1px solid #3c4043;
+    min-width: 175px;
+}
+.settings-dialog stacksidebar row {
+    padding: 10px 14px;
+    color: #c4c7c5;
+    border-radius: 6px;
+    margin: 2px 6px;
+}
+.settings-dialog stacksidebar row:hover {
+    background-color: #35363a;
+    color: #e8eaed;
+}
+.settings-dialog stacksidebar row:selected {
+    background-color: #3c4043;
+    color: #8ab4f8;
+    font-weight: 600;
+}
+
+/* Metin alanları: koyu zemin, ince çerçeve, mavi odak halkası. */
+.settings-dialog entry,
+.settings-dialog spinbutton,
+.settings-dialog textview {
+    background-color: #202124;
+    color: #e8eaed;
+    border: 1px solid #3c4043;
+    border-radius: 6px;
+    caret-color: #8ab4f8;
+}
+.settings-dialog entry:focus,
+.settings-dialog spinbutton:focus,
+.settings-dialog textview:focus { border-color: #8ab4f8; }
+
+/* Seçici ve açılır liste okları koyu zeminde kaybolmasın. */
+.settings-dialog spinbutton button,
+.settings-dialog combobox button {
+    background-color: #3c4043;
+    color: #e8eaed;
+    border: 1px solid #4a4d51;
+}
+
+/* Özel kural düzenleyicisi: eş aralıklı yazı, rahat iç boşluk. */
+.settings-dialog textview,
+.settings-dialog textview text {
+    background-color: #202124;
+    color: #e8eaed;
+    padding: 6px 8px;
+}
+
+/* "Kaydet" düğmesi: mavi zemin, koyu yazı. */
+.settings-dialog button.suggested-action {
+    background-color: #8ab4f8;
+    color: #202124;
+    font-weight: 600;
+}
+.settings-dialog button.suggested-action:hover { background-color: #aecbfa; }
+
+/* Bölüm başlığı ve ipucu metni. */
+.settings-section-title {
+    font-size: 13px;
+    font-weight: 700;
+    color: #8ab4f8;
+    margin-top: 4px;
+}
+.settings-hint {
+    font-size: 11px;
+    color: #9aa0a6;
+}
+
 /* --- adres çubuğu kilit simgesi --------------------------------------- */
 /* Güvenli bağlantı yeşil, şifresiz bağlantı kırmızı görünür. */
 .url-lock-secure { color: #81c995; }
 .url-lock-insecure { color: #f28b82; }
 
 /* --- kalkan düğmesi ve sayacı ---------------------------------------- */
-/* Araç çubuğundaki kompakt hap düğme; kapalıyken soluk durur. */
-.shield-btn {
-    min-width: 28px;
-    min-height: 28px;
-    padding: 2px 7px;
+/* Araç çubuğundaki hap düğme. Genel `.chrome-toolbar button` kuralından
+   daha özgül bir seçici gerekiyor: aksi hâlde 32x32 kutular ve düğme zemini
+   hap görünümünü ezip düğmeyi araç çubuğunda kocaman gösteriyordu. */
+.chrome-toolbar button.shield-btn {
+    min-width: 30px;
+    min-height: 30px;
+    padding: 2px 8px;
     border-radius: 9999px;
     background: transparent;
     border: none;
     box-shadow: none;
+    color: #81c995;
 }
-.shield-btn:hover { background-color: #4a4d51; }
-.shield-btn.shield-off { opacity: 0.55; }
+.chrome-toolbar button.shield-btn:hover { background-color: #4a4d51; }
+.chrome-toolbar button.shield-btn.shield-off {
+    color: #f28b82;
+    opacity: 0.78;
+}
 
+/* Engellenen istek sayısı: rozetin yanında küçük, dolu hap. */
 .shield-count {
+    background-color: #8ab4f8;
+    color: #202124;
+    border-radius: 9999px;
+    padding: 1px 6px;
     font-size: 11px;
     font-weight: 700;
-    color: #8ab4f8;
-    margin-left: 3px;
+    margin-left: 4px;
 }
 
 /* --- kalkan açılır paneli -------------------------------------------- */
-.shield-popover { padding: 12px; min-width: 240px; }
+.shield-popover {
+    min-width: 280px;
+    padding: 12px;
+}
 .shield-title { font-weight: 700; font-size: 14px; color: #e8eaed; }
 .shield-host { color: #9aa0a6; font-size: 12px; }
+.shield-section {
+    color: #9aa0a6;
+    font-size: 11px;
+    font-weight: 600;
+    margin-top: 2px;
+}
 .shield-stat { color: #c4c7c5; font-size: 12px; }

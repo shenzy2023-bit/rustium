@@ -2,6 +2,28 @@
 
 All notable changes to Rustium are documented in this file.
 
+## [0.8.0] - 2026-12-14
+
+### Added
+- **Debian & Universal Linux Packaging:**
+  - Added `packaging/linux/build-deb.sh` producing `rustium_<version>_amd64.deb` with `t64`-compatible Debian 12+ / Ubuntu 22.04+ / Mint dependencies, desktop integration, icons, and `/usr/bin/rustium` + `/usr/bin/rastium` entrypoints.
+  - Added `packaging/linux/build-debian-container.sh` to compile inside Ubuntu 22.04 (`glibc 2.35`, verified `<= GLIBC_2.34` binary symbols) and output both `.deb` and portable `.AppImage`.
+  - Updated `.github/workflows/release.yml` to build on `ubuntu-22.04` and publish both `.deb` and `.AppImage` assets.
+  - Updated `CEF_PATH` discovery in `build-deb.sh` and `build-appimage.sh` to use pre-cached `CEF_PATH` trees directly.
+- **Built-in Encrypted DNS (DoH) & VPN / Proxy Tunnel:**
+  - Added `rastium_core::network` (`resolve_doh_template`, `resolve_proxy_config`) supporting System DNS, Cloudflare, Quad9, AdGuard DNS, and custom HTTPS DoH templates, plus System Proxy, Direct, Tor (`socks5://127.0.0.1:9050`), and custom Proxy/VPN servers with bypass lists.
+  - Applied network preferences live via CEF `RequestContext::set_preference` without requiring a restart.
+- **Custom Adblock Rules, Element Zapper & Live Updater:**
+  - Added `custom-rules.txt` persistence and cache invalidation in `rastium-adblock`, live in-app filter updating via Settings, and an interactive **Element Zapper** (`__RUSTIUM_ZAP__`) launched from Rustium Shield.
+- **Anti-Fingerprinting & Global Privacy Control:** Sends `Sec-GPC: 1` and `DNT: 1` headers and sets `navigator.globalPrivacyControl` / `navigator.doNotTrack` when Rustium Shield is enabled.
+- **UI Redesign & Cursor Fixes:**
+  - Wired CEF `DisplayHandler::on_cursor_change` to GDK cursors (`pointer`, `text`, `wait`, `grab`, resize handles) and added GTK pointer cursors across all clickable toolbar, tab, menu, Shield, sidebar, and settings controls.
+  - Fixed Shield button CSS specificity, zero-count badge visibility/centering, per-tab blocked counter synchronization on tab switch, and `gtk::Switch` toggle state handling.
+  - Redesigned the Settings dialog into a 5-category dark sidebar layout (`General`, `Shield & Privacy`, `Network`, `Content & Media`, `Memory & Performance`) with custom filter editor and dark GTK3 CSS styling.
+
+### Changed
+- Bumped workspace version from `0.7.0` to `0.8.0`.
+
 ## [0.7.0] - 2026-12-13
 
 ### Added

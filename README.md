@@ -5,12 +5,12 @@
     A lightweight desktop web browser written in Rust with GTK3 and Chromium (CEF 158 windowless OSR), built for full web compatibility at a fraction of standard browser RAM usage.
   </p>
   <p>
-    <strong>Latest release:</strong> <code>v0.7.0</code> &nbsp;|&nbsp;
-    <strong>Platform:</strong> Linux (<code>x86_64</code>) &mdash; <em>Windows support coming soon</em>
+    <strong>Latest release:</strong> <code>v0.8.0</code> &nbsp;|&nbsp;
+    <strong>Platform:</strong> Linux (<code>x86_64</code> &mdash; <code>.deb</code> &amp; AppImage) &mdash; <em>Windows support coming soon</em>
   </p>
 </div>
 
-> **Platform support:** Rustium currently targets **Linux (`x86_64`)** (distributed as a portable AppImage or built from source). **Windows support is planned and coming soon.**
+> **Platform support:** Rustium currently targets **Linux (`x86_64`)** (distributed as a native Debian/Ubuntu `.deb` package, a portable `glibc 2.35+` AppImage, or built from source — supporting Debian 12+, Ubuntu 22.04+, Linux Mint 21+, and Fedora). **Windows support is planned and coming soon.**
 
 ![Rustium browser displaying Wikipedia](docs/screenshots/wikipedia.png)
 
@@ -40,7 +40,7 @@ Measured on Fedora 44 (`x86_64`) against real **HTTP 200** local test pages serv
 | **Rustium (Ultra) — Live** | 7 | 506.3 MB | 10 pages | 22.5% less than Chrome, 32.1% less than Firefox |
 | **Rustium (Ultra) — Suspended** | 4 | **481.0 MB** | 10 pages (**0 WebFont**) | **26.4% less than Chrome**, **35.5% less than Firefox** |
 
-*Ultra profile enables `in_process_gpu` plus remote WebFont and third-party media content brakes. Benchmark measurements above were captured on v0.6.3; v0.7.0 builds on the same engine with zero-copy Cairo OSR, site permissions, and cookie controls.*
+*Ultra profile enables `in_process_gpu` plus remote WebFont and third-party media content brakes. Benchmark measurements above were captured on v0.6.3; v0.8.0 preserves the same memory optimizations alongside Debian packaging, built-in DoH DNS, proxy/VPN tunneling, and UI polish.*
 
 ---
 
@@ -52,8 +52,12 @@ Measured on Fedora 44 (`x86_64`) against real **HTTP 200** local test pages serv
 
 ---
 
-## Features (v0.7.0)
+## Features (v0.8.0)
 
+- **Built-in Encrypted DNS (DoH) & VPN / Proxy Tunnel:** Live switching via `RequestContext::set_preference` (no restart required) for **Cloudflare**, **Quad9**, **AdGuard DNS**, or custom HTTPS DoH endpoints, plus **Tor (`socks5://127.0.0.1:9050`)**, direct mode, system proxy, or custom proxy/VPN tunnels with bypass lists.
+- **Custom Filter Rules, Element Zapper & Live Updater:** Click **Hide element on page** inside Rustium Shield to visually pick and hide annoying page elements (saved as `<host>##<selector>` in `custom-rules.txt`), edit rules directly in Settings, and update EasyList/EasyPrivacy on demand.
+- **Anti-Fingerprinting & Global Privacy Control:** Sends `Sec-GPC: 1` and `DNT: 1` headers and sets `navigator.globalPrivacyControl` / `navigator.doNotTrack` when Rustium Shield is active.
+- **Full Cursor Sync & 5-Tab Dark Settings UI:** Proper CEF OSR web cursor feedback (`pointer`, `text`, `grab`, `wait`, resize handles), GTK pointer cursors across all clickable controls, a fixed Shield badge/popover, and a 5-category dark Settings dialog (`General`, `Shield & Privacy`, `Network`, `Content & Media`, `Memory & Performance`).
 - **Zero-Copy Cairo OSR & DMA-BUF Path:** Per-tab reusable `cairo::ImageSurface` with dirty-rect blitting (no per-redraw buffer cloning), Linux linear DMA-BUF handling in `on_accelerated_paint`, and adaptive FPS (`60 fps` during interaction, `3 fps` idle, `1 fps` background).
 - **Site Permission Manager & Cookie Control:** SQLite-backed permissions (`camera`, `microphone`, `geolocation`, `notifications`, `clipboard`) with interactive GTK prompts, remember-per-site persistence, per-site permission reset in Rustium Shield, and one-click per-site or global cookie clearing.
 - **Rustium Shield & Privacy Hardening:**
@@ -105,20 +109,36 @@ crates/
 
 ---
 
-## Installation (Linux AppImage)
+## Installation (Linux)
 
-Download `Rustium-0.7.0-x86_64.AppImage` (and optional `SHA256SUMS`) from the [GitHub Releases](https://github.com/shenzy2023-bit/rustium/releases) page:
+### Debian / Ubuntu / Linux Mint (`.deb` package)
+
+Built inside an Ubuntu 22.04 (`glibc 2.35`) environment for **Debian 12+**, **Ubuntu 22.04+**, **Linux Mint 21+**, and **Pop!_OS 22.04+**.
+
+Download `rustium_0.8.0_amd64.deb` (and `SHA256SUMS`) from the [GitHub Releases](https://github.com/shenzy2023-bit/rustium/releases) page:
 
 ```sh
-sha256sum -c SHA256SUMS
-chmod +x Rustium-0.7.0-x86_64.AppImage
-./Rustium-0.7.0-x86_64.AppImage
+sha256sum -c --ignore-missing SHA256SUMS
+sudo apt update
+sudo apt install ./rustium_0.8.0_amd64.deb
+```
+
+Launch from your application menu (**Rustium**) or via `rustium` / `rastium` in the terminal.
+
+### Portable Linux AppImage (`x86_64`)
+
+Works across **Debian 12+**, **Ubuntu 22.04+**, **Fedora**, **Arch**, and most modern Linux distributions (`glibc >= 2.34`):
+
+```sh
+sha256sum -c --ignore-missing SHA256SUMS
+chmod +x Rustium-0.8.0-x86_64.AppImage
+./Rustium-0.8.0-x86_64.AppImage
 ```
 
 If FUSE is unavailable on your system:
 
 ```sh
-./Rustium-0.7.0-x86_64.AppImage --appimage-extract-and-run
+./Rustium-0.8.0-x86_64.AppImage --appimage-extract-and-run
 ```
 
 ---
@@ -133,7 +153,7 @@ cargo run -p rastium-cli --bin rastium-mem -- --self
 cargo run -p rastium-cli --bin rastium-mem -- <pid>
 ```
 
-### Full browser build & AppImage packaging
+### Full browser build, `.deb`, and AppImage packaging
 
 Requires Rust stable (`2024` edition) and Linux development headers for GTK3, NSS, ALSA, X11/XCB, xkbcommon, GBM, OpenGL/Mesa, and DRM (see [docs/PACKAGING.md](docs/PACKAGING.md) for distro package lists).
 
@@ -142,16 +162,23 @@ Set `CEF_PATH` to a persistent directory so Chromium/CEF is downloaded once and 
 ```sh
 export CEF_PATH="$HOME/.cache/rastium-cef"
 CARGO_BUILD_JOBS=2 cargo build --release --locked -p rastium-app -p rastium-cli
-RASTIUM_VERSION=0.7.0 packaging/linux/build-appimage.sh --strip-cef
+RASTIUM_VERSION=0.8.0 packaging/linux/build-appimage.sh --strip-cef
+RASTIUM_VERSION=0.8.0 packaging/linux/build-deb.sh --strip-cef   # on Debian/Ubuntu with dpkg-dev
 ```
 
-The resulting AppImage is written to `dist/Rustium-0.7.0-x86_64.AppImage`.
+Or build both `.deb` and universal `glibc 2.35` AppImage from any Linux host using `podman` or `docker`:
+
+```sh
+RASTIUM_VERSION=0.8.0 packaging/linux/build-debian-container.sh
+```
+
+The packaged files are written to `dist/rustium_0.8.0_amd64.deb` and `dist/Rustium-0.8.0-x86_64.AppImage`.
 
 ---
 
 ## Platform Roadmap
 
-- **Linux (`x86_64`)**: Supported now via AppImage and source builds.
+- **Linux (`x86_64`)**: Supported now via native `.deb` (Debian 12+, Ubuntu 22.04+, Mint 21+), universal AppImage, and source builds.
 - **Windows (`x86_64`)**: Coming soon.
 
 ---

@@ -7,8 +7,9 @@ use std::sync::atomic::{AtomicU32, Ordering};
 
 use rastium_adblock::load_cached_from;
 use rastium_adblock::{
-    EASYLIST_FILE_NAME, EASYPRIVACY_FILE_NAME, ENGINE_DAT_FILE_NAME, FilterEngine, ResourceKind,
-    load_cached, save_cached_to, save_list_to,
+    CUSTOM_RULES_FILE_NAME, EASYLIST_FILE_NAME, EASYPRIVACY_FILE_NAME, ENGINE_DAT_FILE_NAME,
+    FilterEngine, ResourceKind, append_custom_rule, load_cached, read_custom_rules, save_cached_to,
+    save_list_to, write_custom_rules,
 };
 
 static SAYAC: AtomicU32 = AtomicU32::new(0);
@@ -471,4 +472,68 @@ fn kozmetik_istisna_ve_generichide_uygulanir() {
         seciciler.iter().any(|s| s == ".ad-box"),
         "genel kural uygulanmali, gelen: {seciciler:?}"
     );
+}
+
+#[test]
+fn ozel_kurallar_motora_yuklenir() {
+    let dir = GeciciDizin::yeni();
+
+    // Yalnizca custom-rules.txt var: motor tek basina ondan derlenmeli.
+    write_custom_rules(
+        dir.path(),
+        "! kendi kurallarim\n||reklam.test^\nreklam.test##.banner\n",
+    )
+    .unwrap();
+    assert!(dir.path().join(CUSTOM_RULES_FILE_NAME).exists());
+
+    let engine = load_cached_from(dir.path())
+        .unwrap()
+        .expect("ozel kurallar tek basina yuklenmeli");
+    assert_eq!(engine.rule_count(), 2);
+    assert!(engine.should_block("https://reklam.test/a.js", None, ResourceKind::Script));
+    assert!(
+        engine
+            .cosmetic_selectors("https://reklam.test")
+            .iter()
+            .any(|s| s == ".banner"),
+        "custom-rules.txt icindeki kozmetik kural uygulanmali"
+    );
+    assert!(!engine.should_block("https://temiz.test/x", None, ResourceKind::Script));
+
+    // Derlenen motor ikili onbellege de yazilmis olmali.
+    assert!(dir.path().join(ENGINE_DAT_FILE_NAME).exists());
+}
+
+#[test]
+fn ozel_kural_eklemek_onbellegi_gecersiz_kilar() {
+    let dir = GeciciDizin::yeni();
+    let dat = dir.path().join(ENGINE_DAT_FILE_NAME);
+
+    save_cached_to(dir.path(), "! EasyList\n||reklam.test^\n").unwrap();
+    let engine = load_cached_from(dir.path())
+        .unwrap()
+        .expect("easylist yuklenmeli");
+    assert_eq!(engine.rule_count(), 1);
+    assert!(dat.exists(), "ilk yukleme engine.dat yaratmali");
+    assert!(!engine.should_block("https://izleyici.test/x", None, ResourceKind::Script));
+
+    // Yeni kural eklenince onbellek silinmeli ve bir sonraki yukleme onu almalidir.
+    assert!(append_custom_rule(dir.path(), "  ||izleyici.test^  ").unwrap());
+    assert!(!dat.exists(), "ekleme engine.dat'i silmeli");
+    assert_eq!(
+        read_custom_rules(dir.path()).unwrap(),
+        "||izleyici.test^\n",
+        "kural kirpilarak ve satir sonuyla yazilmali"
+    );
+
+    // Ayni kural tekrar eklenmez.
+    assert!(!append_custom_rule(dir.path(), "||izleyici.test^").unwrap());
+
+    let engine = load_cached_from(dir.path())
+        .unwrap()
+        .expect("guncel listelerle yeniden derlenmeli");
+    assert_eq!(engine.rule_count(), 2);
+    assert!(engine.should_block("https://izleyici.test/x", None, ResourceKind::Script));
+    assert!(engine.should_block("https://reklam.test/a.js", None, ResourceKind::Script));
+    assert!(dat.exists(), "yeniden derleme onbellegi tazelemeli");
 }

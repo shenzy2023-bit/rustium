@@ -63,6 +63,19 @@ fn parse_page_state(msg: &str) -> Option<(bool, bool, i32, i32)> {
     Some((media?, dirty?, sx?, sy?))
 }
 
+/// Öğe gizleyicinin (zapper) konsola yazdığı satırın imzası.
+const ZAP_PREFIX: &str = "__RUSTIUM_ZAP__:";
+
+/// Konsol satırından gizlenecek öğenin CSS seçicisini çıkarır.
+///
+/// Beklenen biçim: `__RUSTIUM_ZAP__:<seçici>`. Seçici kırpılır; boş seçici ya
+/// da imzasız satır `None` döner, böylece sıradan konsol satırları siteye özel
+/// kural sanılmaz.
+fn parse_zapper_selector(msg: &str) -> Option<&str> {
+    let selector = msg.strip_prefix(ZAP_PREFIX)?.trim();
+    (!selector.is_empty()).then_some(selector)
+}
+
 /// Hafif sayfa durumu yoklayıcısı (yalnızca http/https ana çerçevede).
 ///
 /// Üç bilgi askıya alma kararı için yeterli: ses/video oynuyor mu, form
@@ -105,6 +118,33 @@ const PAGE_STATE_PROBE_JS: &str = r#"(function(){
     pending = setTimeout(function(){ pending = 0; report(); }, 250);
   }, { capture: true, passive: true });
   report();
+})();"#;
+
+// ------------------------------------------- parmak izi ve GPC koruması
+
+/// Parmak izi koruması betiği: GPC ve DNT sinyallerini sayfaya bildirir.
+///
+/// `Sec-GPC`/`DNT` başlıkları isteklerde taşınır; JavaScript tarafında da aynı
+/// sinyaller görünmeli ki siteler bunları okuyabilsin. Değerler yalnızca tanım
+/// değilse eklenir: sayfanın kendi tanımı varsa dokunulmaz. Betik her yüklemede
+/// bir kez çalışır (`window.__rustiumAntiFingerprint` bekçisi).
+const ANTI_FINGERPRINT_JS: &str = r#"(function(){
+  if (window.__rustiumAntiFingerprint) { return; }
+  window.__rustiumAntiFingerprint = true;
+  // Tanımsız özellikleri yalnızca okunabilir erişimci olarak ekler.
+  function tanimla(hedef, ad, deger) {
+    if (!hedef) { return; }
+    try {
+      if (hedef[ad] !== undefined) { return; }
+      Object.defineProperty(hedef, ad, {
+        get: function () { return deger; },
+        configurable: true,
+        enumerable: true
+      });
+    } catch (e) { /* bazı çerçeveler tanıma izin vermez */ }
+  }
+  tanimla(navigator, 'globalPrivacyControl', true);
+  tanimla(navigator, 'doNotTrack', '1');
 })();"#;
 
 // ------------------------------------------- kozmetik (görsel) filtreleme
@@ -304,6 +344,16 @@ wrap_browser_process_handler! {
     struct RastiumBrowserProcessHandler;
 
     impl BrowserProcessHandler {
+        /// CEF bağlamı kuruldu: DNS ve proxy tercihleri ilk gezinmeden önce
+        /// yazılır.
+        ///
+        /// Komut satırı anahtarları yalnızca başlangıçta okunur; kullanıcı
+        /// ayarlarından gelen DNS/proxy modu burada tercih olarak da uygulanır.
+        /// Global istek bağlamı bu noktada hazırdır.
+        fn on_context_initialized(&self) {
+            super::settings::apply_network_preferences(&settings());
+        }
+
         fn on_schedule_message_pump_work(&self, delay_ms: i64) {
             schedule_pump(delay_ms);
         }
@@ -1048,6 +1098,21 @@ wrap_resource_request_handler! {
 
             let s = settings();
 
+            // Parmak izi koruması: kalkan açıkken GPC ve DNT başlıkları
+            // eklenir. Kalkan kapalıysa siteye hiçbir ek sinyal gönderilmez.
+            if s.anti_fingerprint {
+                request.set_header_by_name(
+                    Some(&CefString::from("Sec-GPC")),
+                    Some(&CefString::from("1")),
+                    1,
+                );
+                request.set_header_by_name(
+                    Some(&CefString::from("DNT")),
+                    Some(&CefString::from("1")),
+                    1,
+                );
+            }
+
             // İçerik frenleri kalkanla birlikte açılır: sitede kalkan
             // duraklatıldıysa uzak yazı tipleri ve üçüncü taraf medya da
             // serbest kalır (yukarıdaki erken dönüş bunu sağlar).
@@ -1530,6 +1595,16 @@ wrap_load_handler! {
                     0,
                 );
             }
+            // Parmak izi koruması: kalkan açıkken GPC ve DNT sinyalleri
+            // JavaScript'ten de bildirilir. Kalkan kapalıyken betik
+            // çalıştırılmaz; siteye ek sinyal gönderilmez.
+            if shield::is_shield_active_for_url(&url) && settings().anti_fingerprint {
+                frame.execute_java_script(
+                    Some(&CefString::from(ANTI_FINGERPRINT_JS)),
+                    Some(&CefString::from(url.as_str())),
+                    0,
+                );
+            }
             // Kalkan kapalıysa ne istek ne kozmetik filtre uygulanır; genel
             // ayar ile site tercihi tek yerde (kalkan) sorgulanır.
             if !shield::is_shield_active_for_url(&url) {
@@ -1697,6 +1772,48 @@ wrap_render_handler! {
     }
 }
 
+// --------------------------------------------------------------- imleç
+
+/// CEF imleç türünü GDK imleç adına çevirir.
+///
+/// OSR'de imleç sayfadan gelir; pencereye uygulanabilmesi için GDK'nın
+/// tanıdığı ada çevrilmesi gerekir. CEF türü sabit bir yapıdır (enum değil),
+/// bu yüzden eşleme `match` sabit desenleriyle yapılır. Tanınmayan türler
+/// `"default"` olur; sayfa bilinmeyen bir imleç isterse ok imleci kalır.
+/// Yeniden boyutlandırma türleri yönlerine göre dört gruba ayrılır; GDK'nın
+/// karşılık gelen adları (`ew-resize`, `ns-resize`, `nesw-resize`,
+/// `nwse-resize`) imleci doğru yönde gösterir.
+fn cursor_name_for(type_: CursorType) -> &'static str {
+    match type_ {
+        CursorType::HAND => "pointer",
+        CursorType::IBEAM => "text",
+        CursorType::WAIT => "wait",
+        CursorType::CROSS => "crosshair",
+        CursorType::HELP => "help",
+        CursorType::MOVE => "move",
+        CursorType::GRAB => "grab",
+        CursorType::GRABBING => "grabbing",
+        CursorType::NOTALLOWED => "not-allowed",
+        CursorType::PROGRESS => "progress",
+        CursorType::EASTRESIZE | CursorType::WESTRESIZE | CursorType::EASTWESTRESIZE => "ew-resize",
+        CursorType::NORTHRESIZE | CursorType::SOUTHRESIZE | CursorType::NORTHSOUTHRESIZE => {
+            "ns-resize"
+        }
+        CursorType::NORTHEASTRESIZE
+        | CursorType::SOUTHWESTRESIZE
+        | CursorType::NORTHEASTSOUTHWESTRESIZE => "nesw-resize",
+        CursorType::NORTHWESTRESIZE
+        | CursorType::SOUTHEASTRESIZE
+        | CursorType::NORTHWESTSOUTHEASTRESIZE => "nwse-resize",
+        CursorType::COLUMNRESIZE => "col-resize",
+        CursorType::ROWRESIZE => "row-resize",
+        CursorType::ZOOMIN => "zoom-in",
+        CursorType::ZOOMOUT => "zoom-out",
+        CursorType::NONE => "none",
+        _ => "default",
+    }
+}
+
 wrap_display_handler! {
     struct RastiumDisplayHandler;
 
@@ -1716,6 +1833,22 @@ wrap_display_handler! {
             let Some(message) = message.map(CefString::to_string) else {
                 return 0;
             };
+            // Öğe gizleyici satırı: seçici siteye özel gizleme kuralına
+            // çevrilip özel kural dosyasına yazılır. Adres ana çerçeveden
+            // okunur; host boşsa (yerel sayfa) kural yazılmaz. Satır her
+            // durumda yutulur, konsola düşmez.
+            if let Some(selector) = parse_zapper_selector(&message) {
+                let url = browser
+                    .and_then(|browser| browser.main_frame())
+                    .map(|frame| CefString::from(&frame.url()).to_string())
+                    .unwrap_or_default();
+                let host = url_host(&url);
+                if !host.is_empty() {
+                    let rule = format!("{host}##{selector}");
+                    super::adblock::append_custom_rule_and_reload(&rule);
+                }
+                return 1;
+            }
             if message.starts_with(COSMETIC_SCAN_PREFIX) {
                 // Kozmetik tarama satırı: her durumda yutulur (1), günlüğe
                 // düşmez. Çözülemeyen satır sessizce atlanır.
@@ -1774,6 +1907,34 @@ wrap_display_handler! {
                 }
                 ui.set_tab_media(tab_id, media);
             });
+            1
+        }
+
+        /// İmleci sayfanın istediği biçime çevirir (OSR'de imleç bizim işimiz).
+        ///
+        /// Pencere referansı `STATE` ödüncü içinde klonlanıp ödünç hemen
+        /// bırakılır: GDK çağrıları geri çağırma tetikleyebilir ve açık bir
+        /// `RefCell` ödüncü paniğe yol açardı. Pencere yoksa (sekme askıda)
+        /// imleç değiştirilmez. 1 döndürmek "imleci ben ayarladım" demektir.
+        fn on_cursor_change(
+            &self,
+            browser: Option<&mut Browser>,
+            _cursor: ::std::os::raw::c_ulong,
+            type_: CursorType,
+            _custom_cursor_info: Option<&CursorInfo>,
+        ) -> ::std::os::raw::c_int {
+            let Some(browser) = browser else { return 0 };
+            let browser_id = browser.identifier();
+            let window = STATE.with(|s| {
+                let st = s.borrow();
+                let tab_id = st.tab_of(browser_id)?;
+                let tab = st.ui.as_ref()?.tabs.iter().find(|tab| tab.id == tab_id)?;
+                tab.area.window()
+            });
+            let Some(window) = window else { return 0 };
+            let display = window.display();
+            let cursor = gtk::gdk::Cursor::from_name(&display, cursor_name_for(type_));
+            window.set_cursor(cursor.as_ref());
             1
         }
 
@@ -2029,6 +2190,88 @@ mod tests {
         assert!(parse_dom_tokens("__RUSTIUM_DOM__:{\"c\":[1,2]}").is_none());
         // JSON nesnesi değil dizi.
         assert!(parse_dom_tokens("__RUSTIUM_DOM__:[1,2]").is_none());
+    }
+
+    /// İmleç türleri GDK imleç adlarına eşlenir.
+    #[test]
+    fn imlec_turleri_dogru_gdk_adlarina_eslenir() {
+        assert_eq!(cursor_name_for(CursorType::HAND), "pointer");
+        assert_eq!(cursor_name_for(CursorType::IBEAM), "text");
+        assert_eq!(cursor_name_for(CursorType::WAIT), "wait");
+        assert_eq!(cursor_name_for(CursorType::CROSS), "crosshair");
+        assert_eq!(cursor_name_for(CursorType::HELP), "help");
+        assert_eq!(cursor_name_for(CursorType::MOVE), "move");
+        assert_eq!(cursor_name_for(CursorType::GRAB), "grab");
+        assert_eq!(cursor_name_for(CursorType::GRABBING), "grabbing");
+        assert_eq!(cursor_name_for(CursorType::NOTALLOWED), "not-allowed");
+        assert_eq!(cursor_name_for(CursorType::PROGRESS), "progress");
+
+        // Yeniden boyutlandırma türleri yönlerine göre dört gruba ayrılır.
+        for tur in [
+            CursorType::EASTRESIZE,
+            CursorType::WESTRESIZE,
+            CursorType::EASTWESTRESIZE,
+        ] {
+            assert_eq!(cursor_name_for(tur), "ew-resize");
+        }
+        for tur in [
+            CursorType::NORTHRESIZE,
+            CursorType::SOUTHRESIZE,
+            CursorType::NORTHSOUTHRESIZE,
+        ] {
+            assert_eq!(cursor_name_for(tur), "ns-resize");
+        }
+        for tur in [
+            CursorType::NORTHEASTRESIZE,
+            CursorType::SOUTHWESTRESIZE,
+            CursorType::NORTHEASTSOUTHWESTRESIZE,
+        ] {
+            assert_eq!(cursor_name_for(tur), "nesw-resize");
+        }
+        for tur in [
+            CursorType::NORTHWESTRESIZE,
+            CursorType::SOUTHEASTRESIZE,
+            CursorType::NORTHWESTSOUTHEASTRESIZE,
+        ] {
+            assert_eq!(cursor_name_for(tur), "nwse-resize");
+        }
+
+        assert_eq!(cursor_name_for(CursorType::COLUMNRESIZE), "col-resize");
+        assert_eq!(cursor_name_for(CursorType::ROWRESIZE), "row-resize");
+        assert_eq!(cursor_name_for(CursorType::ZOOMIN), "zoom-in");
+        assert_eq!(cursor_name_for(CursorType::ZOOMOUT), "zoom-out");
+        assert_eq!(cursor_name_for(CursorType::NONE), "none");
+
+        // Tanınmayan türler ok imleciyle kalır.
+        assert_eq!(cursor_name_for(CursorType::CONTEXTMENU), "default");
+        assert_eq!(cursor_name_for(CursorType::CUSTOM), "default");
+    }
+
+    /// Zapper satırı seçiciye çözülür; imzasız ve boş satırlar reddedilir.
+    #[test]
+    fn zapper_satiri_cozulur_ve_gecersizleri_reddeder() {
+        assert_eq!(
+            parse_zapper_selector("__RUSTIUM_ZAP__:#reklam"),
+            Some("#reklam")
+        );
+        assert_eq!(
+            parse_zapper_selector("__RUSTIUM_ZAP__:  div.banner  "),
+            Some("div.banner"),
+            "seçici kırpılmalı"
+        );
+        assert_eq!(
+            parse_zapper_selector("__RUSTIUM_ZAP__:main > article:nth-child(2)"),
+            Some("main > article:nth-child(2)")
+        );
+
+        // Boş seçici, imzasız satır ve başka prob satırları reddedilir.
+        assert_eq!(parse_zapper_selector("__RUSTIUM_ZAP__:"), None);
+        assert_eq!(parse_zapper_selector("__RUSTIUM_ZAP__:   "), None);
+        assert_eq!(parse_zapper_selector("#reklam"), None);
+        assert_eq!(
+            parse_zapper_selector("__RUSTIUM_STATE__:media=0;dirty=0;sx=0;sy=0"),
+            None
+        );
     }
 
     #[test]

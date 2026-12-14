@@ -1,4 +1,5 @@
 /target
+/target-debian
 /dist
 rustium.log
 *.tmp

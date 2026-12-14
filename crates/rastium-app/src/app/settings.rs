@@ -330,6 +330,28 @@ pub(super) fn apply_memory_switches(command_line: &CommandLine) {
         append_switch_value_if_absent(command_line, "autoplay-policy", policy);
     }
 
+    // Proxy: komut satırı anahtarı ilk gezinmeden önce etkili olur; çalışma
+    // anındaki değişiklikler `apply_network_preferences` ile yazılır. Kullanıcı
+    // anahtarı elle verdiyse dokunulmaz.
+    match rastium_core::resolve_proxy_config(&s.proxy_mode, &s.proxy_server, &s.proxy_bypass) {
+        rastium_core::ProxyConfig::FixedServers { server, bypass } => {
+            if !server.is_empty() {
+                append_switch_value_if_absent(command_line, "proxy-server", &server);
+            }
+            if !bypass.is_empty() {
+                append_switch_value_if_absent(command_line, "proxy-bypass-list", &bypass);
+            }
+        }
+        rastium_core::ProxyConfig::Direct => {
+            let name = CefString::from("no-proxy-server");
+            if command_line.has_switch(Some(&name)) != 1 {
+                command_line.append_switch(Some(&name));
+            }
+        }
+        // Sistem proxy'si Chromium varsayılanıdır: anahtar eklenmez.
+        rastium_core::ProxyConfig::System => {}
+    }
+
     // V8 bayrakları: mevcut `--js-flags` değeri korunarak birleştirilir.
     // Renderer başına V8 yığını küçülünce RAM kazancı doğrudan artar.
     let js_flags = existing_switch_value(command_line, "js-flags");
@@ -339,6 +361,84 @@ pub(super) fn apply_memory_switches(command_line: &CommandLine) {
             Some(&CefString::from("js-flags")),
             Some(&CefString::from(merged_flags.as_str())),
         );
+    }
+}
+
+// --------------------------------------------------------- ağ tercihleri
+
+/// `ctx` üzerinde dize değerli bir CEF tercihi yazar.
+///
+/// Tercih adları Chromium'un kendi adlarıdır (`dns_over_https.mode` gibi);
+/// başarısızlık tarayıcıyı durdurmaz, yalnızca günlüğe düşer.
+fn set_string_preference(ctx: &RequestContext, name: &str, value: &str) {
+    let Some(mut val) = value_create() else {
+        return;
+    };
+    val.set_string(Some(&CefString::from(value)));
+    let key = CefString::from(name);
+    if ctx.set_preference(Some(&key), Some(&mut val), None) != 1 {
+        eprintln!("[ağ] tercih yazılamadı: {name}");
+    }
+}
+
+/// Çalışma anında DNS-over-HTTPS ve proxy tercihlerini CEF'e yazar.
+///
+/// Komut satırı anahtarları yalnızca başlangıçta okunur; kullanıcı ayarlar
+/// penceresinden DNS/proxy modunu değiştirdiğinde yeni değer bu yolla
+/// uygulanır. Global istek bağlamı henüz kurulmadıysa (CEF başlamadan) hiçbir
+/// şey yapılmaz. DNS modu bir DoH şablonu üretmiyorsa Chromium'un otomatik
+/// moduna dönülür ve şablon boşaltılır.
+pub(super) fn apply_network_preferences(s: &rastium_core::Settings) {
+    let Some(ctx) = request_context_get_global_context() else {
+        return;
+    };
+
+    let (mode, template) = match rastium_core::resolve_doh_template(&s.dns_mode, &s.dns_custom_url)
+    {
+        Some(template) => ("secure", template),
+        None => ("automatic", String::new()),
+    };
+    set_string_preference(&ctx, "dns_over_https.mode", mode);
+    set_string_preference(&ctx, "dns_over_https.templates", &template);
+
+    // Proxy tek bir sözlük tercihidir: mod ve ona bağlı alanlar birlikte yazılır.
+    let config =
+        rastium_core::resolve_proxy_config(&s.proxy_mode, &s.proxy_server, &s.proxy_bypass);
+    let (proxy_mode, server, bypass) = match config {
+        rastium_core::ProxyConfig::Direct => ("direct", None, None),
+        rastium_core::ProxyConfig::System => ("system", None, None),
+        rastium_core::ProxyConfig::FixedServers { server, bypass } => {
+            ("fixed_servers", Some(server), Some(bypass))
+        }
+    };
+
+    let Some(mut dict) = dictionary_value_create() else {
+        return;
+    };
+    dict.set_string(
+        Some(&CefString::from("mode")),
+        Some(&CefString::from(proxy_mode)),
+    );
+    if let Some(server) = server.as_deref().filter(|server| !server.is_empty()) {
+        dict.set_string(
+            Some(&CefString::from("server")),
+            Some(&CefString::from(server)),
+        );
+    }
+    if let Some(bypass) = bypass.as_deref().filter(|bypass| !bypass.is_empty()) {
+        dict.set_string(
+            Some(&CefString::from("bypass_list")),
+            Some(&CefString::from(bypass)),
+        );
+    }
+
+    let Some(mut val) = value_create() else {
+        return;
+    };
+    val.set_dictionary(Some(&mut dict));
+    let key = CefString::from("proxy");
+    if ctx.set_preference(Some(&key), Some(&mut val), None) != 1 {
+        eprintln!("[ağ] proxy tercihi yazılamadı");
     }
 }
 

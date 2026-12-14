@@ -17,8 +17,9 @@ use std::path::{Path, PathBuf};
 
 pub use engine::{CosmeticPlan, FilterEngine, ResourceKind};
 pub use lists::{
-    CACHE_DIR_ENV, EASYLIST_FILE_NAME, EASYPRIVACY_FILE_NAME, ENGINE_DAT_FILE_NAME,
-    FILTER_LIST_FILES, cache_dir, easylist_path,
+    CACHE_DIR_ENV, CUSTOM_RULES_FILE_NAME, EASYLIST_FILE_NAME, EASYPRIVACY_FILE_NAME,
+    ENGINE_DAT_FILE_NAME, FILTER_LIST_FILES, append_custom_rule, cache_dir, easylist_path,
+    read_custom_rules, write_custom_rules,
 };
 
 /// Reklam engelleme katmanının hata tipi.

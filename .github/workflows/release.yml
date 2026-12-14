@@ -30,7 +30,8 @@ env:
 jobs:
   appimage:
     name: AppImage (x86_64)
-    runs-on: ubuntu-24.04
+    # glibc 2.35: Debian 12+ ve Ubuntu 22.04+ üzerinde çalışır.
+    runs-on: ubuntu-22.04
     timeout-minutes: 120
     steps:
       - name: Depoyu al
@@ -78,6 +79,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build pkg-config file curl ca-certificates \
+            dpkg-dev xz-utils \
             librsvg2-bin \
             libgtk-3-dev libnss3-dev libasound2-dev libx11-dev libxcb1-dev \
             libxkbcommon-dev libgbm-dev libgl1-mesa-dev libdrm-dev \
@@ -87,7 +89,7 @@ jobs:
         # --ozone-platform=x11 --no-zygote --use-alloy-style switch'lerini uygulama
         # kendisi ekler (crates/rastium-app/src/main.rs); burada veya AppRun'da
         # tekrarlanmaz. CEF indirmesi bu adımda yapılır (önbellek boşsa ~300-600 MB).
-        run: cargo build --release --locked -p rastium-app
+        run: cargo build --release --locked -p rastium-app -p rastium-cli
 
       - name: appimagetool'u hazırla (indir + çıkar)
         run: packaging/linux/build-appimage.sh --download-only
@@ -99,11 +101,16 @@ jobs:
           RASTIUM_VERSION: ${{ inputs.version }}
         run: packaging/linux/build-appimage.sh --strip-cef
 
+      - name: Deb paketi üret
+        env:
+          RASTIUM_VERSION: ${{ inputs.version }}
+        run: packaging/linux/build-deb.sh --strip-cef
+
       - name: Sağlama toplamı
         run: |
           set -eu
           cd dist
-          sha256sum ./*.AppImage > SHA256SUMS
+          sha256sum ./*.AppImage ./*.deb > SHA256SUMS
           cat SHA256SUMS
 
       - name: Artifact yükle
@@ -112,6 +119,7 @@ jobs:
           name: rastium-appimage-x86_64
           path: |
             dist/*.AppImage
+            dist/*.deb
             dist/SHA256SUMS
           if-no-files-found: error
           # AppImage zaten sıkıştırılmış; yeniden sıkıştırmak zaman kaybı.
@@ -124,16 +132,17 @@ jobs:
         with:
           files: |
             dist/*.AppImage
+            dist/*.deb
             dist/SHA256SUMS
           generate_release_notes: true
 
       - name: Özet
         run: |
           {
-            echo '## Rustium AppImage'
+            echo '## Rustium (AppImage + .deb)'
             echo
             echo '```'
-            du -h dist/*.AppImage
+            du -h dist/*.AppImage dist/*.deb
             echo '```'
             echo
             echo '- CEF: Chromium 158 / CEF 158.0.7 (cef-dll-sys)'

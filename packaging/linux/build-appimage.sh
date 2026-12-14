@@ -126,11 +126,11 @@ if [[ ! -x "$release_dir/rastium" || ! -x "$release_dir/rastium_helper" ]]; then
     CEF_PATH=\"\$HOME/.cache/rastium-cef\" cargo build --release -p rastium-app"
 fi
 
-# cef-dll-sys, CEF dağıtımını OUT_DIR'ın içine açar:
-#   target/release/build/cef-dll-sys/<hash>/out/cef_linux_x86_64
+# CEF dağıtımını bul: önce varsa CEF_PATH, yoksa OUT_DIR altındaki
+# cef_linux_x86_64.
 cef_build_root="$release_dir/build/cef-dll-sys"
-if [[ ! -d "$cef_build_root" ]]; then
-  die "$cef_build_root yok: release derlemesi CEF dağıtımını hiç indirmemiş görünüyor.
+if [[ -z "${CEF_PATH:-}" && ! -d "$cef_build_root" ]]; then
+  die "$cef_build_root yok ve CEF_PATH tanımlı değil: release derlemesi CEF dağıtımını indirmemiş görünüyor.
   CEF_PATH'i kalıcı bir dizine verip tekrar derleyin:
     CEF_PATH=\"\$HOME/.cache/rastium-cef\" cargo build --release -p rastium-app"
 fi
@@ -147,6 +147,7 @@ required_cef=(
 # Birden fazla cef-dll-sys hash dizini olabilir; en yeni ve eksiksiz olanı seç.
 cef_dir=""
 while IFS= read -r candidate; do
+  [[ -n "$candidate" && -d "$candidate" ]] || continue
   complete=1
   for f in "${required_cef[@]}"; do
     if [[ ! -f "$candidate/$f" ]]; then
@@ -158,14 +159,20 @@ while IFS= read -r candidate; do
     cef_dir="$candidate"
     break
   fi
-done < <(find "$cef_build_root" -type d -name 'cef_linux_x86_64' -printf '%T@\t%p\n' 2>/dev/null \
-           | sort -rn | cut -f2-)
+done < <(
+  if [[ -n "${CEF_PATH:-}" && -d "$CEF_PATH" ]]; then
+    printf '%s\n' "$CEF_PATH"
+    find "$CEF_PATH" -maxdepth 2 -type d -name 'cef_linux_x86_64' 2>/dev/null || true
+  fi
+  if [[ -d "$cef_build_root" ]]; then
+    find "$cef_build_root" -type d -name 'cef_linux_x86_64' -printf '%T@\t%p\n' 2>/dev/null \
+      | sort -rn | cut -f2-
+  fi
+)
 
 if [[ -z "$cef_dir" ]]; then
-  die "CEF dağıtımı bulunamadı: $cef_build_root altında libcef.so, *.pak, icudtl.dat
-  ve locales/ dizinini içeren 'cef_linux_x86_64' yok.
-  Aranan komut:
-    find $cef_build_root -type d -name cef_linux_x86_64
+  die "CEF dağıtımı bulunamadı: CEF_PATH (${CEF_PATH:-yok}) veya $cef_build_root altında libcef.so, *.pak, icudtl.dat
+  ve locales/ dizinini içeren geçerli CEF ağacı yok.
   CEF_PATH'i kalıcı bir dizine verip tekrar derleyin:
     CEF_PATH=\"\$HOME/.cache/rastium-cef\" cargo build --release -p rastium-app"
 fi

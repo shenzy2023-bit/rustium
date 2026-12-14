@@ -2,6 +2,7 @@
 //!
 //! Bu modül yalnızca GTK bilir; CEF çağrıları `app` içinde yapılır.
 
+use std::cell::Cell;
 use std::time::Instant;
 
 use gtk::prelude::*;
@@ -82,6 +83,12 @@ pub struct TabView {
     pub form_dirty: bool,
     /// Son kaydırma konumu (x, y).
     pub scroll_pos: (i32, i32),
+    /// Bu sekmenin sayfasında son bilinen engellenen istek sayısı.
+    ///
+    /// `Cell` seçildi: `set_shield_state(&self, ...)` alıcıyı `&mut self`e
+    /// çevirmeden sekmeye yazabilsin diye. Rozet tazelemesi `STATE` ödüncü
+    /// açıkken yalnızca paylaşılan ödünç alabildiği için `&mut self` gerekmez.
+    pub blocked_count: Cell<u64>,
 }
 
 pub fn install_css() {
@@ -97,6 +104,52 @@ pub fn install_css() {
             gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
         );
     }
+}
+
+/// Widget'a "pointer" imleci ekler (GTK3'te düğmeler varsayılan oku korur).
+///
+/// GTK3'te `gtk::Button`, `gtk::ListBoxRow` ve `gtk::Switch` gibi widget'ların
+/// kendi GDK penceresi yoktur (NO_WINDOW); bu yüzden imleç `window()` üzerinden
+/// atanır, o da yoksa en üst pencereye düşülür. Üzerine gelindiğinde imleç
+/// atanır, ayrılırken sıfırlanır: aksi hâlde işaretçi pencerenin tamamında el
+/// olarak kalırdı. `enter` olayı ancak widget gerçekleştikten sonra gelebildiği
+/// için gerçekleşmemiş widget'ta çağrı sessizce atlanır.
+pub fn set_pointer_cursor(widget: &impl IsA<gtk::Widget>) {
+    let widget = widget.upcast_ref::<gtk::Widget>().clone();
+    widget.add_events(
+        gtk::gdk::EventMask::ENTER_NOTIFY_MASK | gtk::gdk::EventMask::LEAVE_NOTIFY_MASK,
+    );
+
+    let enter = widget.clone();
+    widget.connect_enter_notify_event(move |_, _| {
+        apply_cursor(&enter, Some("pointer"));
+        gtk::glib::Propagation::Proceed
+    });
+    let leave = widget.clone();
+    widget.connect_leave_notify_event(move |_, _| {
+        apply_cursor(&leave, None);
+        gtk::glib::Propagation::Proceed
+    });
+}
+
+/// Widget'ın imlecini yazar; `None` varsayılan oka döner.
+///
+/// Kendi GDK penceresi olmayan widget'larda (ör. `gtk::Button` NO_WINDOW'dur)
+/// `window()` boş dönebilir; o durumda en üst pencerenin GDK penceresine
+/// yazılır. Çıkışta imleç sıfırlandığı için bu, pencerenin tamamında kalıcı
+/// bir el işaretçisi bırakmaz.
+fn apply_cursor(widget: &gtk::Widget, name: Option<&str>) {
+    let window = widget
+        .window()
+        .or_else(|| widget.toplevel().and_then(|top| top.window()));
+    let Some(window) = window else {
+        return;
+    };
+    let Some(display) = gtk::gdk::Display::default() else {
+        return;
+    };
+    let cursor = name.and_then(|name| gtk::gdk::Cursor::from_name(&display, name));
+    window.set_cursor(cursor.as_ref());
 }
 
 fn map_button(button: u32) -> Option<cef::MouseButtonType> {
@@ -256,6 +309,14 @@ fn wire_menu(menu_button: &gtk::Button, panel: &Panel, star: &gtk::Button, windo
     let devtools = menu_item("Geliştirici araçları", "F12");
     let about = menu_item("Hakkında", "");
 
+    // Menü satırlarının hepsi tıklanabilir: hepsi el imleci göstersin.
+    for item in [
+        &new_tab, &bookmark, &history, &bookmarks, &downloads, &settings, &reader, &devtools,
+        &about,
+    ] {
+        set_pointer_cursor(item);
+    }
+
     let separator = || {
         let line = gtk::Separator::new(gtk::Orientation::Horizontal);
         line.style_context().add_class("menu-sep");
@@ -348,9 +409,11 @@ fn wire_menu(menu_button: &gtk::Button, panel: &Panel, star: &gtk::Button, windo
 ///
 /// Panel her açılışta durumu `app::current_shield_info` üzerinden tazeler;
 /// anahtar değişimi de aynı kaynaktan geri okunur, böylece GTK'nın tuttuğu
-/// durum ile tarayıcının durumu ayrışmaz.
+/// durum ile tarayıcının durumu ayrışmaz. Ağ (DNS/Proxy), parmak izi ve filtre
+/// kuralı satırları ayarlar penceresiyle aynı kaynaktan (`Settings`) beslenir;
+/// iki arayüz böylece aynı gerçeği gösterir.
 fn wire_shield(shield_button: &gtk::Button) {
-    use std::cell::{Cell, RefCell};
+    use std::cell::RefCell;
     use std::rc::Rc;
 
     let popover = gtk::Popover::new(Some(shield_button));
@@ -361,7 +424,7 @@ fn wire_shield(shield_button: &gtk::Button) {
     popover_ctx.add_class("shield-popover");
 
     // "rastium-menu" sınıfı düğmeleri menüdeki gibi düz çizer.
-    let body = gtk::Box::new(gtk::Orientation::Vertical, 8);
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 6);
     body.style_context().add_class("rastium-menu");
 
     let title = gtk::Label::new(Some("Rustium Kalkanı"));
@@ -381,12 +444,25 @@ fn wire_shield(shield_button: &gtk::Button) {
     site_switch.set_valign(gtk::Align::Center);
     site_row.pack_start(&site_label, true, true, 0);
     site_row.pack_end(&site_switch, false, false, 0);
+    set_pointer_cursor(&site_switch);
 
     let separator = || {
         let line = gtk::Separator::new(gtk::Orientation::Horizontal);
         line.style_context().add_class("menu-sep");
         line
     };
+
+    // Bölüm başlıkları paneli taranabilir tutar; her biri küçük ve sönüktür.
+    let section = |text: &str| {
+        let label = gtk::Label::new(Some(text));
+        label.set_xalign(0.0);
+        label.style_context().add_class("shield-section");
+        label
+    };
+    let page_section = section("Bu sayfa");
+    let privacy_section = section("Gizlilik");
+    let network_section = section("Ağ ve parmak izi");
+    let filter_section = section("Filtreler");
 
     let stat = || {
         let label = gtk::Label::new(None);
@@ -401,9 +477,16 @@ fn wire_shield(shield_button: &gtk::Button) {
     let tracking_stat = stat();
     let cookie_stat = stat();
     let brake_stat = stat();
+    let dns_stat = stat();
+    let proxy_stat = stat();
+    let afp_stat = stat();
+    let rules_stat = stat();
     let perm_stat = stat();
 
-    // İzin ve çerez eylemleri: düz düğmeler, menü öğesi gibi çizilir.
+    // Eylem düğmeleri: düz çizilir, menü öğesi gibi davranır.
+    let zapper = gtk::Button::with_label("Sayfada öğe gizle");
+    zapper.set_relief(gtk::ReliefStyle::None);
+    zapper.set_halign(gtk::Align::Fill);
     let clear_cookies = gtk::Button::with_label("Bu sitenin çerezlerini temizle");
     clear_cookies.set_relief(gtk::ReliefStyle::None);
     clear_cookies.set_halign(gtk::Align::Fill);
@@ -415,18 +498,35 @@ fn wire_shield(shield_button: &gtk::Button) {
     settings.set_relief(gtk::ReliefStyle::None);
     settings.set_halign(gtk::Align::Fill);
 
+    for item in [&zapper, &clear_cookies, &reset_perms, &settings] {
+        set_pointer_cursor(item);
+    }
+
     body.pack_start(&title, false, false, 0);
     body.pack_start(&host, false, false, 0);
     body.pack_start(&site_row, false, false, 0);
     body.pack_start(&separator(), false, false, 0);
+    body.pack_start(&page_section, false, false, 0);
     body.pack_start(&page_stat, false, false, 0);
     body.pack_start(&total_stat, false, false, 0);
+    body.pack_start(&perm_stat, false, false, 0);
+    body.pack_start(&separator(), false, false, 0);
+    body.pack_start(&privacy_section, false, false, 0);
     body.pack_start(&https_stat, false, false, 0);
     body.pack_start(&cosmetic_stat, false, false, 0);
     body.pack_start(&tracking_stat, false, false, 0);
     body.pack_start(&cookie_stat, false, false, 0);
     body.pack_start(&brake_stat, false, false, 0);
-    body.pack_start(&perm_stat, false, false, 0);
+    body.pack_start(&separator(), false, false, 0);
+    body.pack_start(&network_section, false, false, 0);
+    body.pack_start(&dns_stat, false, false, 0);
+    body.pack_start(&proxy_stat, false, false, 0);
+    body.pack_start(&afp_stat, false, false, 0);
+    body.pack_start(&separator(), false, false, 0);
+    body.pack_start(&filter_section, false, false, 0);
+    body.pack_start(&rules_stat, false, false, 0);
+    body.pack_start(&separator(), false, false, 0);
+    body.pack_start(&zapper, false, false, 0);
     body.pack_start(&clear_cookies, false, false, 0);
     body.pack_start(&reset_perms, false, false, 0);
     body.pack_start(&separator(), false, false, 0);
@@ -456,6 +556,11 @@ fn wire_shield(shield_button: &gtk::Button) {
         let tracking_stat = tracking_stat.clone();
         let cookie_stat = cookie_stat.clone();
         let brake_stat = brake_stat.clone();
+        let dns_stat = dns_stat.clone();
+        let proxy_stat = proxy_stat.clone();
+        let afp_stat = afp_stat.clone();
+        let rules_stat = rules_stat.clone();
+        let zapper = zapper.clone();
         move || {
             let info = app::current_shield_info();
             host.set_text(if info.host.is_empty() {
@@ -464,8 +569,13 @@ fn wire_shield(shield_button: &gtk::Button) {
                 info.host.as_str()
             });
 
+            // `set_active` ve `set_state` birlikte yazılır: ilki
+            // animasyonu başlatır, ikincisi topuzu mantıksal konuma oturtur.
+            // Yalnızca `set_active` yazıldığında hızlı sekme geçişinde topuz
+            // yarım kalıyor ve anahtar gerçek durumu yanlış gösteriyordu.
             syncing.set(true);
             site_switch.set_active(info.site_enabled);
+            site_switch.set_state(info.site_enabled);
             site_switch.set_sensitive(!info.host.is_empty() && info.global_enabled);
             syncing.set(false);
 
@@ -499,6 +609,16 @@ fn wire_shield(shield_button: &gtk::Button) {
                     (false, false) => "İçerik freni: Kapalı",
                 },
             );
+            // Ağ satırları: DNS modu, tünel ve parmak izi koruması ayarlar
+            // penceresiyle aynı kaynaktan gelir; iki ekran çelişmez.
+            dns_stat.set_text(&format!("DNS: {}", info.dns_label));
+            proxy_stat.set_text(&format!("VPN / Proxy: {}", info.proxy_label));
+            afp_stat.set_text(if info.anti_fingerprint {
+                "Parmak izi koruması: Etkin"
+            } else {
+                "Parmak izi koruması: Kapalı"
+            });
+            rules_stat.set_text(&format!("Aktif filtre kuralı: {}", info.rule_count));
             perm_stat.set_text(&if info.permissions.is_empty() {
                 "Site izinleri: Varsayılan".to_owned()
             } else {
@@ -521,6 +641,9 @@ fn wire_shield(shield_button: &gtk::Button) {
             clear_cookies.set_label("Bu sitenin çerezlerini temizle");
             clear_cookies.set_sensitive(!info.host.is_empty());
             reset_perms.set_sensitive(!info.permissions.is_empty());
+            // Öğe gizleyici yalnızca gerçek bir sitede ve kalkan açıkken
+            // anlamlıdır: yerel sayfada kaydedilecek site kuralı yok.
+            zapper.set_sensitive(!info.host.is_empty() && info.site_enabled && info.global_enabled);
             *current_host.borrow_mut() = info.host.clone();
         }
     };
@@ -534,14 +657,24 @@ fn wire_shield(shield_button: &gtk::Button) {
     });
 
     // "state-set" kullanılıyor: `toggle_site_shield` sonrası durum yeniden
-    // `current_shield_info`dan okunur, arayüz kendi kendini tetiklemez.
+    // `current_shield_info`dan okunur. `Stop` döndürülüyor ki GTK kendi
+    // animasyonuyla topuzu ikinci kez (ve ters yönde) oynatmasın; görsel
+    // durum `refresh` içindeki `set_state` yazımından gelir.
     let refresh_switch = refresh.clone();
     site_switch.connect_state_set(move |_, _state| {
-        if !syncing.get() {
-            app::toggle_site_shield();
-            refresh_switch();
+        if syncing.get() {
+            return gtk::glib::Propagation::Proceed;
         }
-        gtk::glib::Propagation::Proceed
+        app::toggle_site_shield();
+        refresh_switch();
+        gtk::glib::Propagation::Stop
+    });
+
+    // Öğe gizleyici: panel kapanır, sayfada seçim katmanı açılır.
+    let popover_zapper = popover.clone();
+    zapper.connect_clicked(move |_| {
+        popover_zapper.popdown();
+        app::start_element_zapper();
     });
 
     let popover_settings = popover.clone();
@@ -651,6 +784,7 @@ impl Ui {
 
         let new_tab = text_button("+", "Yeni sekme (Ctrl+T)");
         new_tab.style_context().add_class("chrome-newtab");
+        set_pointer_cursor(&new_tab);
         // Sekmelerin hemen sağında dursun: pack_start + sekmeler 0'a eklenir.
         tab_strip.pack_start(&new_tab, false, false, 0);
 
@@ -683,6 +817,8 @@ impl Ui {
         // Omnibox: solda güvenlik ikonu, sağda yer imi yıldızı.
         let url_box = gtk::Box::new(gtk::Orientation::Horizontal, 4);
         url_box.style_context().add_class("url-box");
+        // Kilit ikonu yalnızca bilgi verir, tıklanabilir değildir: el
+        // imleci listesine bilinçli olarak alınmadı.
         let lock = gtk::Image::from_icon_name(Some("channel-secure-symbolic"), gtk::IconSize::Menu);
         let star = gtk::Button::new();
         star.set_image(Some(&gtk::Image::from_icon_name(
@@ -721,6 +857,10 @@ impl Ui {
             gtk::Image::from_icon_name(Some("security-high-symbolic"), gtk::IconSize::Menu);
         let shield_count = gtk::Label::new(None);
         shield_count.style_context().add_class("shield-count");
+        // Sayaç sıfırken hiç görünmemeli: `no_show_all` olmadan
+        // `show_all()` boş etiketli hapı gösterip düğmeyi sağa itiyordu.
+        shield_count.set_no_show_all(true);
+        shield_count.set_visible(false);
 
         let shield_box = gtk::Box::new(gtk::Orientation::Horizontal, 3);
         shield_box.pack_start(&shield_icon, false, false, 0);
@@ -733,6 +873,18 @@ impl Ui {
         toolbar.pack_start(&url_box, true, true, 8);
         toolbar.pack_end(&menu_button, false, false, 0);
         toolbar.pack_end(&shield_button, false, false, 2);
+
+        // Araç çubuğundaki her tıklanabilir öğe el imleci göstersin.
+        for button in [
+            &back,
+            &forward,
+            &reload,
+            &star,
+            &shield_button,
+            &menu_button,
+        ] {
+            set_pointer_cursor(button);
+        }
 
         // --- içerik --------------------------------------------------------
         let stack = gtk::Stack::new();
@@ -789,6 +941,9 @@ impl Ui {
         let find_prev = text_button("↑", "Önceki eşleşme (Shift+Enter)");
         let find_next = text_button("↓", "Sonraki eşleşme (Enter)");
         let find_close = text_button("×", "Aramayı kapat (Esc)");
+        for button in [&find_prev, &find_next, &find_close] {
+            set_pointer_cursor(button);
+        }
 
         find_bar.pack_start(&find_entry, false, false, 0);
         find_bar.pack_start(&find_count, false, false, 0);
@@ -958,6 +1113,8 @@ impl Ui {
         let tab_box = gtk::EventBox::new();
         tab_box.set_visible_window(true);
         tab_box.style_context().add_class("chrome-tab");
+        // Sekme ve kapatma düğmesi Chrome'daki gibi el imleci göstersin.
+        set_pointer_cursor(&tab_box);
 
         let row = gtk::Box::new(gtk::Orientation::Horizontal, 8);
         let favicon = gtk::Label::new(Some("R"));
@@ -981,6 +1138,7 @@ impl Ui {
         close.set_relief(gtk::ReliefStyle::None);
         close.style_context().add_class("tab-close");
         close.set_tooltip_text(Some("Sekmeyi kapat"));
+        set_pointer_cursor(&close);
 
         row.pack_start(&favicon, false, false, 0);
         row.pack_start(&label, true, true, 0);
@@ -1006,6 +1164,7 @@ impl Ui {
             playing_media: false,
             form_dirty: false,
             scroll_pos: (0, 0),
+            blocked_count: Cell::new(0),
         });
 
         // Chrome'daki fare eşlemesi: sol tık etkinleştirir, orta tık kapatır,
@@ -1093,25 +1252,26 @@ impl Ui {
             // ÖNEMLİ: bu çağrı `STATE` ödünç alınmışken gelir. Burada yalnızca
             // `STATE`e dokunmayan `is_shield_enabled_for_url` sorulabilir;
             // `current_shield_info` RefCell paniğine yol açar.
+            //
+            // Rozet, etkin sekmenin son bilinen sayacıyla birlikte yazılır:
+            // sekmeler arasında geçerken ikon, hap ve ipucu anında o sekmeye
+            // döner; sayaç başka sekmenin değerinde takılı kalmaz.
             let shield_on = app::is_shield_enabled_for_url(&url);
-            let icon_name = if shield_on {
-                "security-high-symbolic"
-            } else {
-                "security-low-symbolic"
-            };
-            self.shield_icon
-                .set_from_icon_name(Some(icon_name), gtk::IconSize::Menu);
-            let ctx = self.shield_button.style_context();
-            if shield_on {
-                ctx.remove_class("shield-off");
-            } else {
-                ctx.add_class("shield-off");
-            }
+            let blocked = tab.blocked_count.get();
+            self.set_shield_state(shield_on, blocked);
         }
     }
 
     /// Kalkan düğmesinin görünümünü site ve küresel duruma göre tazeler.
+    ///
+    /// Sayaç etkin sekmenin `blocked_count` hücresine yazılır: `sync_toolbar`
+    /// sekme değişiminde rozeti bu değerle yeniden kurar, böylece geçilen
+    /// sekmenin sayacı kaybolmaz ya da önceki sekmenin sayacı takılı kalmaz.
     pub fn set_shield_state(&self, enabled: bool, blocked: u64) {
+        if let Some(tab) = self.active_tab() {
+            tab.blocked_count.set(blocked);
+        }
+
         let icon = if enabled {
             "security-high-symbolic"
         } else {
@@ -1127,10 +1287,14 @@ impl Ui {
             ctx.add_class("shield-off");
         }
 
+        // Hap yalnızca gerçekten bir şey engellendiğinde görünür: sıfırda
+        // yeri de kaplamaz (`no_show_all` ile `show_all` dışında tutulur).
         if blocked == 0 {
             self.shield_count.set_text("");
+            self.shield_count.set_visible(false);
         } else {
             self.shield_count.set_text(&blocked.to_string());
+            self.shield_count.set_visible(true);
         }
 
         let tooltip = if enabled {

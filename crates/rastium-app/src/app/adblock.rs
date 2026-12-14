@@ -107,6 +107,129 @@ pub(super) fn ensure_filters() {
     });
 }
 
+// ------------------------------------------------- özel kurallar ve tazeleme
+// Özel kural dosyasını okuyan/yazan üç işlev arayüz sözleşmesidir: ayarlar
+// penceresi bunları doğrudan çağırır.
+
+/// Yüklü kural sayısı; motor henüz yüklenmediyse sıfır.
+///
+/// Kalkan paneli bu sayıyı "kaç kural etkin" bilgisi olarak gösterir. Motor
+/// yokken (liste indirilmedi ya da derleme sürüyor) sıfır dönmek yanıltıcı
+/// değildir: o anda gerçekten hiçbir kural uygulanmıyor.
+pub(super) fn rule_count() -> usize {
+    adblock_engine().map_or(0, |e| e.rule_count())
+}
+
+/// Motoru önbellekten yeniden yükleyip yuvaya yazar; kural sayısını döner.
+///
+/// Filtre listeleri veya özel kurallar değiştiğinde çağrılır: liste dosyaları
+/// yeniden derlenir, derlenmiş motor önbelleği tazeyse doğrudan ondan okunur.
+/// Yükleme başarısız olursa eski motor yuvada kalır; böylece bir yazma hatası
+/// reklam engellemeyi tümüyle susturmaz. Hiç liste yoksa yuva boşaltılır.
+fn reload_engine_into_slot() -> usize {
+    match rastium_adblock::load_cached() {
+        Ok(Some(engine)) => {
+            if let Ok(mut slot) = filter_slot().write() {
+                *slot = Some(std::sync::Arc::new(engine));
+            }
+        }
+        Ok(None) => {
+            // Ne liste ne özel kural var: engellenecek bir şey de yok.
+            if let Ok(mut slot) = filter_slot().write() {
+                *slot = None;
+            }
+        }
+        Err(e) => eprintln!("[adblock] motor yeniden yüklenemedi: {e}"),
+    }
+    rule_count()
+}
+
+/// Kullanıcının kendi kural dosyasının içeriği.
+///
+/// Dosya yoksa boş metin döner (hiç özel kural eklenmemiş demektir); okuma
+/// hatası da boş metne düşer, çünkü arayüzde gösterilecek eksik bir liste
+/// tarayıcıyı kilitlememeli.
+pub fn read_custom_rules() -> String {
+    rastium_adblock::read_custom_rules(&rastium_adblock::cache_dir()).unwrap_or_default()
+}
+
+/// Özel kural dosyasının tamamını yazar, motoru tazeler ve kural sayısını döner.
+///
+/// Yazma başarısız olsa bile motor eldeki listelerle yeniden yüklenir; arayüz
+/// her durumda güncel sayıyı görür.
+pub fn save_custom_rules_and_reload(text: &str) -> usize {
+    if let Err(e) = rastium_adblock::write_custom_rules(&rastium_adblock::cache_dir(), text) {
+        eprintln!("[adblock] özel kurallar yazılamadı: {e}");
+    }
+    reload_engine_into_slot()
+}
+
+/// Tek bir kuralı özel kural dosyasına ekler ve gerçekten eklendiyse motoru
+/// tazeler.
+///
+/// Öğe gizleyici (zapper) bu yolu kullanır: aynı kural iki kez eklenmez
+/// (`Ok(false)`), o durumda gereksiz yere yeniden derleme yapılmaz.
+pub(super) fn append_custom_rule_and_reload(rule: &str) {
+    match rastium_adblock::append_custom_rule(&rastium_adblock::cache_dir(), rule) {
+        Ok(true) => {
+            reload_engine_into_slot();
+        }
+        Ok(false) => {}
+        Err(e) => eprintln!("[adblock] kural eklenemedi: {e}"),
+    }
+}
+
+/// Filtre listelerini hemen indirir ve motoru tazeler.
+///
+/// `ensure_filters` yalnızca eksik dosyaları indirir ve sonucu kimseye
+/// bildirmez; bu işlev kullanıcının "filtreleri şimdi güncelle" düğmesi
+/// içindir: her iki liste de yeniden indirilir, en az biri başarılıysa
+/// derlenmiş motor önbelleği silinip liste yeniden derlenir. Sonuç GTK ana
+/// iş parçacığına `idle_add_once` ile döner, çünkü arayüzü yalnızca ana
+/// iş parçacığı günceller. Tüm indirmeler başarısızsa eski listeler korunur ve
+/// hata metni döner.
+pub fn update_filters_now(on_done: impl FnOnce(Result<usize, String>) + Send + 'static) {
+    std::thread::spawn(move || {
+        let dir = rastium_adblock::cache_dir();
+        let _ = std::fs::create_dir_all(&dir);
+        let mut downloaded = 0usize;
+        let mut last_error = String::new();
+        for (file, url) in FILTER_SOURCES {
+            let part = dir.join(format!("{file}.part"));
+            let ok = std::process::Command::new("curl")
+                .args(["-fsSL", "--max-time", "120", url, "-o"])
+                .arg(&part)
+                .status()
+                .map(|s| s.success())
+                .unwrap_or(false);
+            // curl başarılı görünse de dosya boş kalabilir; taşımadan önce bak.
+            if !ok || !part.is_file() {
+                last_error = format!("{file} indirilemedi");
+                let _ = std::fs::remove_file(&part);
+                continue;
+            }
+            match std::fs::rename(&part, dir.join(file)) {
+                Ok(()) => downloaded += 1,
+                Err(e) => {
+                    last_error = format!("{file} yerine taşınamadı: {e}");
+                    let _ = std::fs::remove_file(&part);
+                }
+            }
+        }
+
+        let result = if downloaded > 0 {
+            // Liste değişti: derlenmiş motor bayat, yeniden derlenmeli.
+            rastium_adblock::lists::remove_engine_dat(&dir);
+            Ok(reload_engine_into_slot())
+        } else if last_error.is_empty() {
+            Err("filtre listeleri indirilemedi (curl yok ya da ağ kapalı)".to_owned())
+        } else {
+            Err(last_error)
+        };
+        gtk::glib::idle_add_once(move || on_done(result));
+    });
+}
+
 /// CEF istek türünü adblock motorunun anladığı kaynak türüne çevirir.
 ///
 /// `ResourceType` CEF'te bir sabit yapısıdır (enum değil), bu yüzden eşleme

@@ -13,6 +13,7 @@
 use gtk::prelude::*;
 
 use crate::app::{self, DownloadEntry, DownloadStatus};
+use crate::ui::set_pointer_cursor;
 
 /// Panelin genişliği (px). Sağ kenara yaslanır.
 pub const PANEL_WIDTH: i32 = 360;
@@ -73,6 +74,8 @@ impl Panel {
         let switcher = gtk::StackSwitcher::new();
         switcher.set_stack(Some(&stack));
         switcher.set_halign(gtk::Align::Start);
+        // Sekme düğmeleri tıklanabilir: şeridin tamamı el imleci göstersin.
+        set_pointer_cursor(&switcher);
 
         let close = gtk::Button::new();
         close.set_image(Some(&gtk::Image::from_icon_name(
@@ -83,6 +86,7 @@ impl Panel {
         close.style_context().add_class("panel-close");
         close.set_tooltip_text(Some("Paneli kapat"));
         close.set_valign(gtk::Align::Center);
+        set_pointer_cursor(&close);
 
         let head = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         head.pack_start(&switcher, true, true, 0);
@@ -106,6 +110,7 @@ impl Panel {
         clear_button.style_context().add_class("panel-clear");
         clear_button.set_valign(gtk::Align::Center);
         clear_button.set_tooltip_text(Some("İndirme listesini temizle"));
+        set_pointer_cursor(&clear_button);
 
         let downloads_head = gtk::Box::new(gtk::Orientation::Horizontal, 6);
         downloads_head.set_halign(gtk::Align::End);
@@ -204,6 +209,7 @@ impl Panel {
             }
             let row = entry_row(&title_or_url(&entry.title, &entry.url), &entry.url);
             open_on_middle_click(&row, &entry.url);
+            set_pointer_cursor(&row);
             let url = entry.url;
             let panel = self.clone();
             row.connect_activate(move |_| {
@@ -284,6 +290,7 @@ impl Panel {
         delete.style_context().add_class("panel-delete");
         delete.set_tooltip_text(Some("Yer imini sil"));
         delete.set_valign(gtk::Align::Center);
+        set_pointer_cursor(&delete);
 
         let url = bookmark.url.clone();
         let panel = self.clone();
@@ -294,6 +301,7 @@ impl Panel {
         });
 
         open_on_middle_click(&row, &bookmark.url);
+        set_pointer_cursor(&row);
         let navigate_url = bookmark.url.clone();
         let panel = self.clone();
         row.connect_activate(move |_| {
@@ -474,6 +482,8 @@ fn download_row(entry: &DownloadEntry) -> gtk::ListBoxRow {
     line.pack_start(&download_icon(), false, false, 0);
     line.pack_start(&block, true, true, 0);
     row.add(&line);
+
+    set_pointer_cursor(&row);
 
     // Tıklama: dosyanın indiği dizini dosya yöneticisinde aç.
     let tooltip = entry.dir.to_string_lossy().into_owned();

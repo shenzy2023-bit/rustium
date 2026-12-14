@@ -6,15 +6,15 @@
     "semantic_hash": ""
   },
   ".github/workflows/release.yml": {
-    "mtime": 1797168117.4331279,
-    "seen": 1797168264.237145,
-    "ast_hash": "da09d70959b6a4b8ccff5d578cfdb320",
+    "mtime": 1797232351.8497746,
+    "seen": 1797232854.215754,
+    "ast_hash": "792c077be33016389e5ad34ddf92cc2e",
     "semantic_hash": ""
   },
   "Cargo.toml": {
-    "mtime": 1797182246.058107,
-    "seen": 1797187697.9926856,
-    "ast_hash": "673b43992c5d95a2a6cceb432ea3341b",
+    "mtime": 1797232343.0343695,
+    "seen": 1797232854.2157562,
+    "ast_hash": "5d3c2871ddb0961bd1d6c2d53ebf491d",
     "semantic_hash": ""
   },
   "crates/rastium-adblock/Cargo.toml": {
@@ -30,21 +30,21 @@
     "semantic_hash": ""
   },
   "crates/rastium-adblock/src/lib.rs": {
-    "mtime": 1797174329.5423577,
-    "seen": 1797175214.840356,
-    "ast_hash": "ac22b633ceca2d7fb837b07cac067f22",
+    "mtime": 1797229668.042746,
+    "seen": 1797231256.210892,
+    "ast_hash": "bce64dcabe8e4b202bad764942e9f8b0",
     "semantic_hash": ""
   },
   "crates/rastium-adblock/src/lists.rs": {
-    "mtime": 1797169225.0392954,
-    "seen": 1797169822.471397,
-    "ast_hash": "a4afb0c0bc4f23d7b7880b7bee4c7de6",
+    "mtime": 1797229732.177691,
+    "seen": 1797231256.2108974,
+    "ast_hash": "769e12a32e5e084394cfd69265f32352",
     "semantic_hash": ""
   },
   "crates/rastium-adblock/tests/engine.rs": {
-    "mtime": 1797174355.1495464,
-    "seen": 1797175214.8403583,
-    "ast_hash": "2be85f61b8776f8d6921b3bc7b91b6e7",
+    "mtime": 1797229707.5785615,
+    "seen": 1797231256.2108984,
+    "ast_hash": "d0a24a13d699db5e6ea2250a593d1a8f",
     "semantic_hash": ""
   },
   "crates/rastium-app/Cargo.toml": {
@@ -66,15 +66,15 @@
     "semantic_hash": ""
   },
   "crates/rastium-app/src/panel.rs": {
-    "mtime": 1797172906.9153173,
-    "seen": 1797173649.0862908,
-    "ast_hash": "cd3ad6bebbb0a7c0132bcbbefdc3cd03",
+    "mtime": 1797230815.8202913,
+    "seen": 1797231256.2109098,
+    "ast_hash": "afa9db4647f811a20fb6cad81da50962",
     "semantic_hash": ""
   },
   "crates/rastium-app/src/ui.rs": {
-    "mtime": 1797187661.9416423,
-    "seen": 1797187697.992704,
-    "ast_hash": "66efd91058fd5f74eb39fea0bb455d2a",
+    "mtime": 1797231151.7566867,
+    "seen": 1797231256.2109115,
+    "ast_hash": "de647cc9dd0487b937b4b06f9a4055e1",
     "semantic_hash": ""
   },
   "crates/rastium-cli/Cargo.toml": {
@@ -96,9 +96,9 @@
     "semantic_hash": ""
   },
   "crates/rastium-core/src/config.rs": {
-    "mtime": 1797180161.1061788,
-    "seen": 1797180477.685219,
-    "ast_hash": "6a51c410f4c0ccea86030504d8569853",
+    "mtime": 1797229654.672132,
+    "seen": 1797231256.2109149,
+    "ast_hash": "031e05f6ad72381e345e057e5c0b7737",
     "semantic_hash": ""
   },
   "crates/rastium-core/src/engine.rs": {
@@ -108,9 +108,9 @@
     "semantic_hash": ""
   },
   "crates/rastium-core/src/lib.rs": {
-    "mtime": 1797176364.6177871,
-    "seen": 1797176854.1628397,
-    "ast_hash": "a1d4de8acfafd91e770d1695b99310a9",
+    "mtime": 1797229644.4486625,
+    "seen": 1797231256.2109175,
+    "ast_hash": "24ce256c0b4e2dca5f6c645d30150df9",
     "semantic_hash": ""
   },
   "crates/rastium-core/src/memory.rs": {
@@ -168,9 +168,9 @@
     "semantic_hash": ""
   },
   "packaging/flatpak/org.rastium.Browser.yml": {
-    "mtime": 1797158440.637043,
-    "seen": 1797166127.3920145,
-    "ast_hash": "654abf19156ace37296fec6451f5e471",
+    "mtime": 1797188904.5310392,
+    "seen": 1797231256.210931,
+    "ast_hash": "601d355f0286a3b73b0a1e509444c33f",
     "semantic_hash": ""
   },
   "packaging/linux/AppRun": {
@@ -180,9 +180,9 @@
     "semantic_hash": ""
   },
   "packaging/linux/build-appimage.sh": {
-    "mtime": 1797187646.0279,
-    "seen": 1797187697.9927237,
-    "ast_hash": "4df0871e5649cab17b88e2df72e0ed16",
+    "mtime": 1797232713.1595736,
+    "seen": 1797232854.2157953,
+    "ast_hash": "fbe8a0bb0509c61d8bfce7a39099fb5c",
     "semantic_hash": ""
   },
   "scripts/bench-compare.sh": {
@@ -204,9 +204,9 @@
     "semantic_hash": ""
   },
   "README.md": {
-    "mtime": 1797168153.0277627,
-    "seen": 1797168264.2371824,
-    "ast_hash": "922776e83a054ae8efce4a8e128b0e58",
+    "mtime": 1797232834.835211,
+    "seen": 1797232854.2158055,
+    "ast_hash": "d876d5432d0632afb984984ce858d76c",
     "semantic_hash": ""
   },
   "docs/ADR-005-CEF-EMBEDDING.md": {
@@ -288,9 +288,9 @@
     "semantic_hash": ""
   },
   "AGENTS.md": {
-    "mtime": 1797182253.2274404,
-    "seen": 1797187697.992727,
-    "ast_hash": "297e8cf8f847216468417f07a7f3c08c",
+    "mtime": 1797231254.455395,
+    "seen": 1797231256.2109358,
+    "ast_hash": "b041c4783cbcae8190b2d3dab3f428f8",
     "semantic_hash": ""
   },
   "LICENSES/CEF-BSD-3-Clause.txt": {
@@ -312,15 +312,15 @@
     "semantic_hash": ""
   },
   "crates/rastium-app/src/app/adblock.rs": {
-    "mtime": 1797174739.7033992,
-    "seen": 1797175214.84036,
-    "ast_hash": "ff6db5fb2e9dfca1ba62d7d12e4e7121",
+    "mtime": 1797230994.3784719,
+    "seen": 1797231256.2109003,
+    "ast_hash": "11e59e373a0a6d9064748be0b36cf3bd",
     "semantic_hash": ""
   },
   "crates/rastium-app/src/app/handlers.rs": {
-    "mtime": 1797182188.8674455,
-    "seen": 1797187697.9926944,
-    "ast_hash": "d06b2217a59b9eabcf862a691996a17d",
+    "mtime": 1797230312.7103488,
+    "seen": 1797231256.210901,
+    "ast_hash": "26acd951504e5f28a060ae48b90729dc",
     "semantic_hash": ""
   },
   "crates/rastium-app/src/app/input.rs": {
@@ -330,9 +330,9 @@
     "semantic_hash": ""
   },
   "crates/rastium-app/src/app/mod.rs": {
-    "mtime": 1797182188.8544447,
-    "seen": 1797187697.9926958,
-    "ast_hash": "f482d83010c47d6b1af8332ff23d857d",
+    "mtime": 1797230994.3724716,
+    "seen": 1797231256.2109027,
+    "ast_hash": "3581a7f68db66a5835f4f0c54d45a9f4",
     "semantic_hash": ""
   },
   "crates/rastium-app/src/app/render.rs": {
@@ -342,9 +342,9 @@
     "semantic_hash": ""
   },
   "crates/rastium-app/src/app/settings.rs": {
-    "mtime": 1797180229.5863593,
-    "seen": 1797180477.685209,
-    "ast_hash": "bc5288a03e95b28ea1759a4c819ea53a",
+    "mtime": 1797230312.7073488,
+    "seen": 1797231256.2109046,
+    "ast_hash": "c0424c7af3bad73de6518960e157ccb6",
     "semantic_hash": ""
   },
   "crates/rastium-app/src/app/storage.rs": {
@@ -360,9 +360,9 @@
     "semantic_hash": ""
   },
   "crates/rastium-app/src/settings_dialog.rs": {
-    "mtime": 1797182177.1939023,
-    "seen": 1797187697.9927032,
-    "ast_hash": "6d67aaacdc930de62db77752038ed8b1",
+    "mtime": 1797231005.0579615,
+    "seen": 1797231256.210911,
+    "ast_hash": "8943f2c887e7bcd5bae89e101654e22a",
     "semantic_hash": ""
   },
   "crates/rastium-store/src/downloads.rs": {
@@ -423,6 +423,30 @@
     "mtime": 1797187645.9868982,
     "seen": 1797187697.9927437,
     "ast_hash": "49d9c800e1629f17816fc8d319da2201",
+    "semantic_hash": ""
+  },
+  "crates/rastium-core/src/network.rs": {
+    "mtime": 1797229660.8914177,
+    "seen": 1797231256.2109196,
+    "ast_hash": "b84ef0ecab0e550ba716ddf10358b235",
+    "semantic_hash": ""
+  },
+  "CHANGELOG.md": {
+    "mtime": 1797232834.8472114,
+    "seen": 1797232854.2158022,
+    "ast_hash": "ce32230484c18a7fc421efac9c184922",
+    "semantic_hash": ""
+  },
+  "packaging/linux/build-deb.sh": {
+    "mtime": 1797232713.147573,
+    "seen": 1797232854.2157965,
+    "ast_hash": "3128f9b4f42afac9e9b05cffb56e4efb",
+    "semantic_hash": ""
+  },
+  "packaging/linux/build-debian-container.sh": {
+    "mtime": 1797232469.4282272,
+    "seen": 1797232854.2157974,
+    "ast_hash": "a3c04ec04cafb469b8d17bd63cc7fbf0",
     "semantic_hash": ""
   }
 }

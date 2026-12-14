@@ -54,6 +54,18 @@ pub struct Settings {
     pub block_remote_fonts: bool,
     /// Üçüncü taraf alan adlarından gelen medya akışlarını engeller.
     pub block_third_party_media: bool,
+    /// DNS modu: `system`, `cloudflare`, `quad9`, `adguard` veya `custom`.
+    pub dns_mode: String,
+    /// `dns_mode == "custom"` iken kullanılacak DoH şablon adresi.
+    pub dns_custom_url: String,
+    /// Proxy modu: `system`, `direct`, `tor` veya `custom`.
+    pub proxy_mode: String,
+    /// `proxy_mode == "custom"` iken kullanılacak proxy sunucusu.
+    pub proxy_server: String,
+    /// Proxy atlama (bypass) listesi; virgülle ayrılmış host'lar.
+    pub proxy_bypass: String,
+    /// Parmak izi (fingerprint) rastgeleleştirmesi etkin mi?
+    pub anti_fingerprint: bool,
 }
 
 impl Default for Settings {
@@ -82,6 +94,12 @@ impl Default for Settings {
             block_autoplay: true,
             block_remote_fonts: false,
             block_third_party_media: false,
+            dns_mode: "system".to_owned(),
+            dns_custom_url: String::new(),
+            proxy_mode: "system".to_owned(),
+            proxy_server: String::new(),
+            proxy_bypass: "localhost,127.0.0.1,::1".to_owned(),
+            anti_fingerprint: true,
         }
     }
 }
@@ -230,6 +248,14 @@ mod tests {
         assert!(s.block_autoplay);
         assert!(!s.block_remote_fonts);
         assert!(!s.block_third_party_media);
+        // Ağ alanları dosyada yok; sistem modu ve varsayılan atlama listesi gelmeli.
+        assert_eq!(s.dns_mode, "system");
+        assert_eq!(s.dns_custom_url, "");
+        assert_eq!(s.proxy_mode, "system");
+        assert_eq!(s.proxy_server, "");
+        assert_eq!(s.proxy_bypass, "localhost,127.0.0.1,::1");
+        // Parmak izi koruması varsayılan olarak açık gelmeli.
+        assert!(s.anti_fingerprint);
 
         let _ = fs::remove_dir_all(&dir);
     }
@@ -311,6 +337,12 @@ mod tests {
             block_autoplay: false,
             block_remote_fonts: true,
             block_third_party_media: true,
+            dns_mode: "cloudflare".to_owned(),
+            dns_custom_url: "https://doh.example.org/dns-query".to_owned(),
+            proxy_mode: "tor".to_owned(),
+            proxy_server: "socks5://127.0.0.1:1080".to_owned(),
+            proxy_bypass: "localhost".to_owned(),
+            anti_fingerprint: false,
             never_suspend_domains: vec!["youtube.com".to_owned(), "docs.example.org".to_owned()],
             ..Settings::default()
         };
@@ -337,6 +369,14 @@ mod tests {
         assert!(!back.block_autoplay);
         assert!(back.block_remote_fonts);
         assert!(back.block_third_party_media);
+        // Ağ alanları özel değerlerle yazıldı; aynen geri okunmalı.
+        assert_eq!(back.dns_mode, "cloudflare");
+        assert_eq!(back.dns_custom_url, "https://doh.example.org/dns-query");
+        assert_eq!(back.proxy_mode, "tor");
+        assert_eq!(back.proxy_server, "socks5://127.0.0.1:1080");
+        assert_eq!(back.proxy_bypass, "localhost");
+        // Parmak izi koruması kapalı yazıldı; aynen geri okunmalı.
+        assert!(!back.anti_fingerprint);
         assert_eq!(back.never_suspend_domains.len(), 2);
 
         let _ = fs::remove_dir_all(&dir);

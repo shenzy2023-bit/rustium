@@ -28,6 +28,9 @@ mod storage;
 mod tabs;
 
 use adblock::ensure_filters;
+// Ayar penceresi özel kuralları bu sözleşmeden okur ve yazar; "Listeleri
+// şimdi güncelle" eylemi de listeleri elle tazeler.
+pub use adblock::{read_custom_rules, save_custom_rules_and_reload, update_filters_now};
 use handlers::RastiumApp;
 use input::wire_shortcuts;
 use render::{pump_now, schedule_gtk_pump, start_pump_timer, use_cef_loop};
@@ -334,6 +337,10 @@ pub fn open_panel(page: crate::panel::PanelPage) {
 /// `global_enabled` genel ayardır (adblock ayarı), `site_enabled` ise yalnızca
 /// etkin sekmenin sitesi için geçerli tercihtir. Sayaçlar ayrıdır:
 /// `page_blocked` etkin tarayıcının sayacı, `total_blocked` oturum toplamıdır.
+///
+/// Ağ ve parmak izi alanları (`dns_label`, `proxy_label`, `anti_fingerprint`,
+/// `rule_count`) kalkan panelinin "Ağ ve parmak izi" ile "Filtreler"
+/// bölümlerinde satır olarak gösterilir.
 #[derive(Clone, Debug)]
 pub struct ShieldInfo {
     pub host: String,
@@ -353,6 +360,23 @@ pub struct ShieldInfo {
     pub block_third_party_media: bool,
     /// Sitenin kayıtlı izin kararları (kamera, mikrofon, konum, ...).
     pub permissions: Vec<rastium_store::SitePermission>,
+    /// DNS modunun Türkçe etiketi ("Cloudflare DoH", "Sistem DNS", ...).
+    pub dns_label: String,
+    /// Proxy modunun Türkçe etiketi ("Tor (SOCKS5)", "Sistem Proxy", ...).
+    pub proxy_label: String,
+    /// Parmak izi koruması (GPC/DNT sinyalleri) açık mı?
+    pub anti_fingerprint: bool,
+    /// Yüklü filtre kuralı sayısı (motor yoksa sıfır).
+    pub rule_count: usize,
+}
+
+/// Tarayıcının sayfada engellediği istek sayısı (rozet ve panel için).
+///
+/// `STATE`e hiç dokunmaz: sayaç `shield` tarafında kilitle korunur, bu yüzden
+/// çağrı UI kilitlenmesine yol açmaz (kalkan paneli `STATE` ödüncü açıkken de
+/// güvenle okuyabilir).
+pub fn blocked_count_for_browser_id(browser_id: i32) -> u64 {
+    shield::blocked_count_for_browser(browser_id)
 }
 
 /// Adres için kalkan etkin mi?
@@ -406,6 +430,10 @@ pub fn current_shield_info() -> ShieldInfo {
         block_remote_fonts: s.block_remote_fonts,
         block_third_party_media: s.block_third_party_media,
         permissions,
+        dns_label: rastium_core::dns_label_tr(&s.dns_mode, &s.dns_custom_url),
+        proxy_label: rastium_core::proxy_label_tr(&s.proxy_mode, &s.proxy_server),
+        anti_fingerprint: s.anti_fingerprint,
+        rule_count: adblock::rule_count(),
     }
 }
 
@@ -502,7 +530,7 @@ pub(super) fn refresh_shield_badge() {
         (url, browser_id)
     });
     let enabled = shield::is_shield_active_for_url(&url);
-    let blocked = browser_id.map_or(0, shield::blocked_count_for_browser);
+    let blocked = browser_id.map_or(0, blocked_count_for_browser_id);
     STATE.with(|s| {
         if let Some(ui) = s.borrow().ui.as_ref() {
             ui.set_shield_state(enabled, blocked);
@@ -522,9 +550,15 @@ pub fn open_settings() {
     let Some(window) = window else { return };
     let current = settings::settings();
     crate::settings_dialog::show(&window, &current, |updated| {
-        if let Err(e) = settings::update_settings(updated) {
+        // Ayarlar önce diske yazılır: kaydetme başarısızsa CEF'e yeni
+        // DNS/proxy tercihi uygulanmaz, kullanıcı kaydedilmemiş bir değeri
+        // çalışır hâlde görmez.
+        if let Err(e) = settings::update_settings(updated.clone()) {
             eprintln!("ayarlar kaydedilemedi: {e}");
         } else {
+            // Ağ modu (DNS-over-HTTPS, proxy) çalışma anında CEF tercihi
+            // olarak yazılır; komut satırı anahtarları burada okunmaz.
+            settings::apply_network_preferences(&updated);
             adblock::ensure_filters();
             // Kalkan ayarları (adblock, https_first) değişmiş olabilir; rozet
             // yeni durumu hemen göstermeli.
@@ -687,6 +721,139 @@ pub fn toggle_reader_mode() {
         }
         frame.execute_java_script(
             Some(&CefString::from(READER_MODE_JS)),
+            Some(&CefString::from(url.as_str())),
+            0,
+        );
+    });
+}
+
+// ---------------------------------------------------------- öğe gizleyici
+
+/// Öğe gizleyici katmanının betiği (menü ve kısayol aynı betiği çalıştırır).
+///
+/// Katman yalnızca DOM düğümü kurar: üstte kısa bir bilgi çubuğu, imleçte
+/// artı işareti ve fare altındaki öğede kırmızı çerçeve. Tıklanan öğe
+/// `display: none !important` ile gizlenir ve seçicisi
+/// `__RUSTIUM_ZAP__:<seçici>` satırıyla konsola yazılır; konsol handler bu
+/// satırı siteye özel kurala çevirir. `Esc` ya da ikinci çağrı katmanı
+/// kaldırır. Seçici sırası: `#kimlik`, `etiket.sinif1.sinif2` (en çok üç
+/// sınıf), yoksa dört adıma kadar `:nth-child` yolu.
+const ELEMENT_ZAPPER_JS: &str = r##"(function () {
+  var ID = 'rustium-zapper-bar';
+  var current = null;
+  // Kapatma tek yerde toplanır: Esc, tıklama ve ikinci çağrı aynı yolu izler.
+  function stop() {
+    document.removeEventListener('mouseover', onOver, true);
+    document.removeEventListener('mouseout', onOut, true);
+    document.removeEventListener('click', onClick, true);
+    document.removeEventListener('keydown', onKey, true);
+    if (current && current.style) { current.style.outline = ''; }
+    current = null;
+    var bar = document.getElementById(ID);
+    if (bar && bar.parentNode) { bar.parentNode.removeChild(bar); }
+    document.documentElement.style.cursor = '';
+    window.__rustiumZapper = false;
+    window.__rustiumZapperStop = null;
+  }
+  // Katman zaten açıksa bu çağrı onu kapatır: kısayol aç/kapa anahtarıdır.
+  if (window.__rustiumZapper) { stop(); return; }
+  function onOver(event) {
+    var target = event.target;
+    if (!target || target === document.body || target === document.documentElement) {
+      return;
+    }
+    if (current && current !== target && current.style) { current.style.outline = ''; }
+    current = target;
+    target.style.outline = '2px solid #ff5f5f';
+  }
+  function onOut(event) {
+    if (current === event.target && current.style) { current.style.outline = ''; current = null; }
+  }
+  function selectorFor(target) {
+    if (!target || !target.tagName) { return ''; }
+    if (target.id) { return '#' + target.id; }
+    var tag = target.tagName.toLowerCase();
+    var classes = '';
+    if (target.classList) {
+      for (var i = 0; i < target.classList.length && i < 3; i++) {
+        var token = target.classList[i];
+        if (token) { classes += '.' + token; }
+      }
+    }
+    if (classes) { return tag + classes; }
+    // Sınıf ve kimlik yoksa yol yazılır: her adım, üst düğümün çocukları
+    // arasındaki sırasıyla belirtilir.
+    var parts = [];
+    var node = target;
+    while (node && node.tagName && parts.length < 4) {
+      var name = node.tagName.toLowerCase();
+      var parent = node.parentNode;
+      if (parent && parent.children) {
+        var index = 1;
+        for (var c = 0; c < parent.children.length; c++) {
+          if (parent.children[c] === node) { index = c + 1; break; }
+        }
+        name += ':nth-child(' + index + ')';
+      }
+      parts.unshift(name);
+      node = parent;
+    }
+    return parts.join(' > ');
+  }
+  function onClick(event) {
+    var target = event.target;
+    if (!target || target === document.body || target === document.documentElement) {
+      return;
+    }
+    // Sayfanın kendi tıklama davranışı çalışmasın: gizleme eylemi kazanır.
+    event.preventDefault();
+    event.stopPropagation();
+    var selector = selectorFor(target);
+    if (selector) {
+      try { target.style.setProperty('display', 'none', 'important'); } catch (e) {}
+      console.log('__RUSTIUM_ZAP__:' + selector);
+    }
+    stop();
+  }
+  function onKey(event) {
+    if (event.key === 'Escape' || event.key === 'Esc') {
+      event.preventDefault();
+      event.stopPropagation();
+      stop();
+    }
+  }
+  var bar = document.createElement('div');
+  bar.id = ID;
+  bar.setAttribute('style', 'position:fixed;top:0;left:0;right:0;z-index:2147483647;background:#202124;color:#e8eaed;font-family:system-ui,sans-serif;font-size:13px;line-height:1.4;padding:8px 12px;box-shadow:0 2px 8px rgba(0,0,0,0.5);');
+  bar.textContent = 'Rustium Öğe Gizleyici — gizlemek için öğeye tıkla, çıkmak için Esc';
+  (document.body || document.documentElement).appendChild(bar);
+  document.documentElement.style.cursor = 'crosshair';
+  document.addEventListener('mouseover', onOver, true);
+  document.addEventListener('mouseout', onOut, true);
+  document.addEventListener('click', onClick, true);
+  document.addEventListener('keydown', onKey, true);
+  window.__rustiumZapper = true;
+  window.__rustiumZapperStop = stop;
+})();"##;
+
+/// Etkin sekmede öğe gizleyiciyi açar; katman zaten açıksa kapatır.
+///
+/// Tarayıcı `STATE` ödüncü bırakıldıktan sonra kullanılır: `main_frame` ve
+/// `execute_java_script` CEF çağrılarıdır. Web dışı sayfalarda (chrome://,
+/// about:, file:) gizlenecek bir öğe yoktur, betik çalıştırılmaz.
+///
+/// Kalkan panelindeki "Sayfada öğe gizle" düğmesi bu işlevi çağırır.
+pub fn start_element_zapper() {
+    with_active_browser(|browser| {
+        let Some(frame) = browser.main_frame() else {
+            return;
+        };
+        let url = CefString::from(&frame.url()).to_string();
+        if !url.starts_with("http://") && !url.starts_with("https://") {
+            return;
+        }
+        frame.execute_java_script(
+            Some(&CefString::from(ELEMENT_ZAPPER_JS)),
             Some(&CefString::from(url.as_str())),
             0,
         );
